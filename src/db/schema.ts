@@ -1,0 +1,307 @@
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  numeric,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+// ============================================================================
+// Better Auth core + admin + twoFactor tables
+// Row Level Security (RLS) is enabled on EVERY table with no permissive
+// anon/authenticated policies (default-deny for direct Supabase PostgREST
+// access). All app queries run server-side through Drizzle with Better Auth
+// session checks, userId scoping, and server-side admin role checks.
+// ============================================================================
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").default(false).notNull(),
+  image: text("image"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at")
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+  // Admin plugin fields
+  role: text("role"),
+  banned: boolean("banned").default(false),
+  banReason: text("ban_reason"),
+  banExpires: timestamp("ban_expires"),
+  // Two-Factor plugin field
+  twoFactorEnabled: boolean("two_factor_enabled").default(false),
+}).enableRLS();
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at").notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    // Admin plugin field
+    impersonatedBy: text("impersonated_by"),
+  },
+  (table) => [index("session_userId_idx").on(table.userId)]
+).enableRLS();
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at"),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at"),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [index("account_userId_idx").on(table.userId)]
+).enableRLS();
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [index("verification_identifier_idx").on(table.identifier)]
+).enableRLS();
+
+export const twoFactor = pgTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true),
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: timestamp("locked_until"),
+  },
+  (table) => [
+    index("twoFactor_secret_idx").on(table.secret),
+    index("twoFactor_userId_idx").on(table.userId),
+  ]
+).enableRLS();
+
+// ============================================================================
+// Fitness application domain tables
+// ============================================================================
+
+export const mealTypeEnum = pgEnum("meal_type", [
+  "breakfast",
+  "lunch",
+  "dinner",
+  "snacks",
+]);
+
+export const healthProfile = pgTable("health_profile", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .unique()
+    .references(() => user.id, { onDelete: "cascade" }),
+  age: integer("age"),
+  gender: text("gender"),
+  heightCm: numeric("height_cm", { precision: 5, scale: 1 }),
+  currentWeightKg: numeric("current_weight_kg", { precision: 5, scale: 2 }),
+  targetWeightKg: numeric("target_weight_kg", { precision: 5, scale: 2 }),
+  activityLevel: text("activity_level"),
+  goal: text("goal"),
+  dailyCalorieTarget: integer("daily_calorie_target"),
+  dailyProteinTargetG: integer("daily_protein_target_g"),
+  dailyCarbsTargetG: integer("daily_carbs_target_g"),
+  dailyFatTargetG: integer("daily_fat_target_g"),
+  medicalNotes: text("medical_notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at")
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+}).enableRLS();
+
+// Admin-managed food library (users can search via server endpoint, cannot browse or edit)
+export const foodItem = pgTable(
+  "food_item",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    servingSize: numeric("serving_size", { precision: 7, scale: 2 }).notNull(),
+    servingUnit: text("serving_unit").notNull().default("g"),
+    calories: numeric("calories", { precision: 7, scale: 2 }).notNull(),
+    proteinG: numeric("protein_g", { precision: 6, scale: 2 })
+      .notNull()
+      .default("0"),
+    carbsG: numeric("carbs_g", { precision: 6, scale: 2 })
+      .notNull()
+      .default("0"),
+    fatG: numeric("fat_g", { precision: 6, scale: 2 }).notNull().default("0"),
+    fiberG: numeric("fiber_g", { precision: 6, scale: 2 }).default("0"),
+    category: text("category"),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [index("food_item_name_idx").on(table.name)]
+).enableRLS();
+
+// Admin-managed exercise library (users can search via server endpoint, cannot browse or edit)
+export const exercise = pgTable(
+  "exercise",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    muscleGroup: text("muscle_group").notNull(),
+    secondaryMuscles: text("secondary_muscles"),
+    equipment: text("equipment"),
+    instructions: text("instructions"),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("exercise_name_idx").on(table.name),
+    index("exercise_muscle_group_idx").on(table.muscleGroup),
+  ]
+).enableRLS();
+
+// User food logs (breakfast, lunch, dinner, snacks) with snapshot values
+export const foodLog = pgTable(
+  "food_log",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    foodItemId: uuid("food_item_id").references(() => foodItem.id, {
+      onDelete: "set null",
+    }),
+    loggedDate: date("logged_date").notNull(),
+    mealType: mealTypeEnum("meal_type").notNull(),
+    foodName: text("food_name").notNull(),
+    servings: numeric("servings", { precision: 6, scale: 2 })
+      .notNull()
+      .default("1"),
+    calories: numeric("calories", { precision: 7, scale: 2 }).notNull(),
+    proteinG: numeric("protein_g", { precision: 6, scale: 2 })
+      .notNull()
+      .default("0"),
+    carbsG: numeric("carbs_g", { precision: 6, scale: 2 })
+      .notNull()
+      .default("0"),
+    fatG: numeric("fat_g", { precision: 6, scale: 2 }).notNull().default("0"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [index("food_log_user_date_idx").on(table.userId, table.loggedDate)]
+).enableRLS();
+
+// User workout sessions grouped by calendar date
+export const workoutSession = pgTable(
+  "workout_session",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    loggedDate: date("logged_date").notNull(),
+    title: text("title"),
+    durationMinutes: integer("duration_minutes"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("workout_session_user_date_idx").on(table.userId, table.loggedDate),
+  ]
+).enableRLS();
+
+// Individual workout sets (sets, reps, weight) with exercise snapshot
+export const workoutSet = pgTable(
+  "workout_set",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workoutSessionId: uuid("workout_session_id")
+      .notNull()
+      .references(() => workoutSession.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    exerciseId: uuid("exercise_id").references(() => exercise.id, {
+      onDelete: "set null",
+    }),
+    exerciseName: text("exercise_name").notNull(),
+    setNumber: integer("set_number").notNull(),
+    reps: integer("reps").notNull(),
+    weightKg: numeric("weight_kg", { precision: 6, scale: 2 })
+      .notNull()
+      .default("0"),
+    rpe: numeric("rpe", { precision: 3, scale: 1 }),
+    notes: text("notes"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("workout_set_session_set_idx").on(
+      table.workoutSessionId,
+      table.setNumber
+    ),
+    index("workout_set_user_exercise_idx").on(table.userId, table.exerciseId),
+  ]
+).enableRLS();

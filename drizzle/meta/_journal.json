@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798094375703,
+      "tag": "0000_ambiguous_makkari",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798096210773,
+      "tag": "0001_odd_brother_voodoo",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798098811176,
+      "tag": "0002_ambitious_tomorrow_man",
+      "breakpoints": true
+    }
+  ]
+}

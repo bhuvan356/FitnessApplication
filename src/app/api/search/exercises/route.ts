@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from "next/server";
+import { and, asc, eq, ilike, or } from "drizzle-orm";
+import { db } from "@/db";
+import { exercise } from "@/db/schema";
+import { getAuthenticatedApiSession } from "@/lib/auth-guards";
+import { escapeLikePattern } from "@/lib/validators/library";
+
+const MIN_QUERY_LENGTH = 2;
+const MAX_RESULTS = 15;
+
+export async function GET(req: NextRequest) {
+  const authResult = await getAuthenticatedApiSession();
+  if (!authResult.session) {
+    return NextResponse.json(
+      { error: authResult.error },
+      { status: authResult.status }
+    );
+  }
+
+  const rawQuery = req.nextUrl.searchParams.get("q") ?? "";
+  const query = rawQuery.trim();
+
+  // Search-only: refuse empty or 1-char queries so users cannot browse the library
+  if (query.length < MIN_QUERY_LENGTH) {
+    return NextResponse.json({ items: [] });
+  }
+
+  const pattern = `%${escapeLikePattern(query)}%`;
+
+  const items = await db
+    .select({
+      id: exercise.id,
+      name: exercise.name,
+      muscleGroup: exercise.muscleGroup,
+      secondaryMuscles: exercise.secondaryMuscles,
+      equipment: exercise.equipment,
+      instructions: exercise.instructions,
+    })
+    .from(exercise)
+    .where(
+      and(
+        eq(exercise.isActive, true),
+        or(
+          ilike(exercise.name, pattern),
+          ilike(exercise.muscleGroup, pattern),
+          ilike(exercise.equipment, pattern)
+        )
+      )
+    )
+    .orderBy(asc(exercise.name))
+    .limit(MAX_RESULTS);
+
+  return NextResponse.json({ items });
+}
