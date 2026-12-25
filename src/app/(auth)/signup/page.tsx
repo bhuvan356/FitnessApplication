@@ -61,7 +61,7 @@ export default function SignupPage() {
       name: values.name,
       email: values.email,
       password: values.password,
-      callbackURL: "/",
+      callbackURL: "/pricing",
     });
 
     if (error) {
@@ -71,7 +71,7 @@ export default function SignupPage() {
       return;
     }
 
-    router.push("/");
+    router.push("/pricing");
     router.refresh();
   }
 

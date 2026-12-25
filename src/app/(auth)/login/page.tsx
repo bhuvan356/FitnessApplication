@@ -59,7 +59,19 @@ export default function LoginPage() {
       return;
     }
 
-    router.push("/");
+    // Members & admins go straight to features; visitors go to /pricing
+    let nextPath = "/";
+    try {
+      const res = await fetch("/api/auth/access");
+      if (res.ok) {
+        const access = (await res.json()) as { postLoginPath?: string };
+        if (access.postLoginPath) nextPath = access.postLoginPath;
+      }
+    } catch {
+      nextPath = "/";
+    }
+
+    router.push(nextPath);
     router.refresh();
   }
 

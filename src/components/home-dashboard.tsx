@@ -1,0 +1,539 @@
+"use client";
+
+import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Dumbbell,
+  Flame,
+  Lock,
+  Minus,
+  Sparkles,
+  Trophy,
+  Utensils,
+} from "lucide-react";
+import {
+  DashboardCharts,
+  type DailyProgressPoint,
+} from "@/components/dashboard-charts";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+
+export interface WeeklyComparison {
+  thisWeekCalories: number;
+  lastWeekCalories: number;
+  thisWeekWorkouts: number;
+  lastWeekWorkouts: number;
+  thisWeekVolumeKg: number;
+  lastWeekVolumeKg: number;
+}
+
+export interface HomeDashboardProps {
+  userName: string;
+  hasMemberAccess: boolean;
+  effectiveRole: "visitor" | "member" | "admin";
+  daysRemaining: number | null;
+  todayCalories: number;
+  calorieTarget: number | null;
+  todayProtein: number;
+  proteinTarget: number | null;
+  todaySets: number;
+  todayVolumeKg: number;
+  loggingStreakDays: number;
+  weeklyWorkoutTarget: number;
+  comparison: WeeklyComparison;
+  chartData: DailyProgressPoint[];
+  hasAnyHistory: boolean;
+}
+
+const MOTIVATIONAL_LINES = [
+  "Consistency beats intensity — one logged meal or set keeps the chain alive.",
+  "Small daily wins compound into unmistakable results.",
+  "You don't need a perfect day; you just need a tracked day.",
+  "Every rep and every gram of protein is a vote for your stronger self.",
+  "Show up, log the work, and let the data prove your progress.",
+];
+
+function subscribeNoop() {
+  return () => {};
+}
+
+function getClientGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function useTimeGreeting(): string {
+  return useSyncExternalStore(
+    subscribeNoop,
+    getClientGreeting,
+    () => "Welcome back"
+  );
+}
+
+function CountUpNumber({
+  value,
+  decimals = 0,
+  suffix = "",
+}: {
+  value: number;
+  decimals?: number;
+  suffix?: string;
+}) {
+  const [display, setDisplay] = useState(value);
+
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReduced || value === 0) {
+      return;
+    }
+
+    let frame = 0;
+    const duration = 650;
+    const start = performance.now();
+
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(value * eased);
+      if (progress < 1) {
+        frame = requestAnimationFrame(step);
+      } else {
+        setDisplay(value);
+      }
+    };
+
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+
+  const shown = value === 0 ? 0 : display;
+  const formatted =
+    decimals > 0
+      ? shown.toFixed(decimals)
+      : Math.round(shown).toLocaleString();
+
+  return (
+    <span>
+      {formatted}
+      {suffix}
+    </span>
+  );
+}
+
+function ProgressRing({
+  label,
+  valueLabel,
+  subLabel,
+  percent,
+  strokeColor,
+}: {
+  label: string;
+  valueLabel: string;
+  subLabel: string;
+  percent: number;
+  strokeColor: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  const radius = 42;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (clamped / 100) * circumference;
+
+  return (
+    <div className="flex items-center gap-4">
+      <div className="relative h-24 w-24 shrink-0">
+        <svg className="h-24 w-24 -rotate-90" viewBox="0 0 100 100">
+          <circle
+            cx="50"
+            cy="50"
+            r={radius}
+            fill="none"
+            stroke="#e4ebf3"
+            strokeWidth="10"
+          />
+          <circle
+            cx="50"
+            cy="50"
+            r={radius}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth="10"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+            className="transition-[stroke-dashoffset] duration-700 ease-out"
+          />
+        </svg>
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span className="text-sm font-bold text-foreground">{clamped}%</span>
+        </div>
+      </div>
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {label}
+        </p>
+        <p className="mt-0.5 text-xl font-bold text-foreground">{valueLabel}</p>
+        <p className="text-xs text-muted-foreground">{subLabel}</p>
+      </div>
+    </div>
+  );
+}
+
+function DeltaBadge({
+  current,
+  previous,
+  unit = "",
+}: {
+  current: number;
+  previous: number;
+  unit?: string;
+}) {
+  const diff = current - previous;
+  if (diff === 0) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-slate-soft)] px-2 py-0.5 text-xs font-semibold text-[#111111]">
+        <Minus className="h-3 w-3" />
+        Same as last week
+      </span>
+    );
+  }
+  const positive = diff > 0;
+  return (
+    <span
+      className={
+        positive
+          ? "inline-flex items-center gap-1 rounded-full bg-[var(--brand-primary)]/25 px-2 py-0.5 text-xs font-semibold text-[#111111]"
+          : "inline-flex items-center gap-1 rounded-full bg-[var(--brand-sand)]/35 px-2 py-0.5 text-xs font-semibold text-[#111111]"
+      }
+    >
+      {positive ? (
+        <ArrowUpRight className="h-3.5 w-3.5" />
+      ) : (
+        <ArrowDownRight className="h-3.5 w-3.5" />
+      )}
+      {positive ? "+" : ""}
+      {Math.round(diff).toLocaleString()}
+      {unit} vs last week
+    </span>
+  );
+}
+
+export function HomeDashboard(props: HomeDashboardProps) {
+  const greeting = useTimeGreeting();
+  const [lineIdx, setLineIdx] = useState(0);
+
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) return;
+
+    const timer = setInterval(() => {
+      setLineIdx((prev) => (prev + 1) % MOTIVATIONAL_LINES.length);
+    }, 7000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const caloriePct =
+    props.calorieTarget && props.calorieTarget > 0
+      ? (props.todayCalories / props.calorieTarget) * 100
+      : props.todayCalories > 0
+      ? 100
+      : 0;
+
+  const workoutPct =
+    props.weeklyWorkoutTarget > 0
+      ? (props.comparison.thisWeekWorkouts / props.weeklyWorkoutTarget) * 100
+      : 0;
+
+  return (
+    <div className="content-handoff space-y-6">
+      {/* Greeting & Streak Hero */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-[var(--brand-sand)]/60 bg-card p-6 shadow-xs sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-coral)] px-3 py-1 text-xs font-semibold text-[#111111]">
+              <Flame className="h-3.5 w-3.5" />
+              <CountUpNumber value={props.loggingStreakDays} />-day logging streak
+            </span>
+            {props.hasMemberAccess && props.daysRemaining !== null && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-slate-soft)] px-2.5 py-1 text-xs font-medium text-[#111111]">
+                <Trophy className="h-3.5 w-3.5 text-[var(--brand-earth)]" />
+                {props.daysRemaining}d left in membership
+              </span>
+            )}
+          </div>
+
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            {greeting}, {props.userName}
+          </h1>
+
+          <button
+            type="button"
+            onClick={() =>
+              setLineIdx((prev) => (prev + 1) % MOTIVATIONAL_LINES.length)
+            }
+            className="text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+            title="Click for another motivational line"
+          >
+            &ldquo;{MOTIVATIONAL_LINES[lineIdx]}&rdquo;
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {props.hasMemberAccess ? (
+            <>
+              <Link href="/diet">
+                <Button variant="secondary" size="sm">
+                  <Utensils className="h-4 w-4" />
+                  Log meal
+                </Button>
+              </Link>
+              <Link href="/workout">
+                <Button variant="default" size="sm">
+                  <Dumbbell className="h-4 w-4" />
+                  Log workout
+                </Button>
+              </Link>
+            </>
+          ) : (
+            <Link href="/payments">
+              <Button variant="coral" size="default">
+                <Sparkles className="h-4 w-4" />
+                Upgrade to Member
+              </Button>
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {/* Visitor Upgrade Prompt */}
+      {!props.hasMemberAccess && (
+        <Card className="border-2 border-[var(--brand-coral)]/70 bg-card">
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2 text-xl">
+                <Lock className="h-4 w-4 text-[var(--brand-earth)]" />
+                Unlock Workout, Diet &amp; Calendar Tracking
+              </CardTitle>
+              <CardDescription>
+                You&apos;re currently on a free Visitor account. Upgrade to Member
+                for full logging access—any previous history is safely preserved.
+              </CardDescription>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Link href="/pricing">
+                <Button variant="outline" size="sm">
+                  View Pricing
+                </Button>
+              </Link>
+              <Link href="/payments">
+                <Button variant="coral" size="sm">
+                  Upgrade now
+                </Button>
+              </Link>
+            </div>
+          </CardHeader>
+        </Card>
+      )}
+
+      {/* Friendly Empty State when no real logs exist yet */}
+      {!props.hasAnyHistory ? (
+        <Card className="border-dashed border-[var(--brand-sand)] bg-card">
+          <CardContent className="flex flex-col items-center py-10 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--brand-slate-soft)] text-[var(--brand-earth)]">
+              <Sparkles className="h-6 w-6" />
+            </div>
+            <h2 className="mt-4 text-2xl font-bold">Your canvas is ready</h2>
+            <p className="mt-2 max-w-md text-sm text-muted-foreground">
+              Once you log your first meal or workout set, your live streaks,
+              progress rings, and weekly comparisons will appear here automatically.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              {props.hasMemberAccess ? (
+                <>
+                  <Link href="/workout">
+                    <Button>Log first workout</Button>
+                  </Link>
+                  <Link href="/diet">
+                    <Button variant="secondary">Log first meal</Button>
+                  </Link>
+                </>
+              ) : (
+                <Link href="/payments">
+                  <Button variant="coral">Unlock Member Tracking</Button>
+                </Link>
+              )}
+              <Link href="/profile">
+                <Button variant="outline">Set daily targets</Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {/* Count-up Stat Cards */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Today&apos;s Calories</CardDescription>
+                <CardTitle className="text-3xl font-bold">
+                  <CountUpNumber value={props.todayCalories} />
+                  {props.calorieTarget ? (
+                    <span className="text-base font-normal text-muted-foreground">
+                      {" "}
+                      / {props.calorieTarget.toLocaleString()} kcal
+                    </span>
+                  ) : (
+                    <span className="text-base font-normal text-muted-foreground">
+                      {" "}
+                      kcal
+                    </span>
+                  )}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Today&apos;s Protein</CardDescription>
+                <CardTitle className="text-3xl font-bold">
+                  <CountUpNumber value={props.todayProtein} decimals={1} />
+                  {props.proteinTarget ? (
+                    <span className="text-base font-normal text-muted-foreground">
+                      {" "}
+                      / {props.proteinTarget} g
+                    </span>
+                  ) : (
+                    <span className="text-base font-normal text-muted-foreground">
+                      {" "}
+                      g
+                    </span>
+                  )}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Today&apos;s Workout</CardDescription>
+                <CardTitle className="text-3xl font-bold">
+                  <CountUpNumber value={props.todaySets} />{" "}
+                  <span className="text-base font-normal text-muted-foreground">
+                    sets ({Math.round(props.todayVolumeKg).toLocaleString()} kg)
+                  </span>
+                </CardTitle>
+              </CardHeader>
+            </Card>
+          </div>
+
+          {/* Progress Rings + This Week vs Last Week */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-xl">Progress Rings</CardTitle>
+                <CardDescription>
+                  Live daily calorie target &amp; weekly workout consistency
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-6 sm:grid-cols-2">
+                <ProgressRing
+                  label="Daily Calories"
+                  valueLabel={`${Math.round(props.todayCalories).toLocaleString()} kcal`}
+                  subLabel={
+                    props.calorieTarget
+                      ? `Target: ${props.calorieTarget.toLocaleString()} kcal`
+                      : "Set target in Profile"
+                  }
+                  percent={caloriePct}
+                  strokeColor="#5C8DC5"
+                />
+                <ProgressRing
+                  label="Weekly Workouts"
+                  valueLabel={`${props.comparison.thisWeekWorkouts} / ${props.weeklyWorkoutTarget}`}
+                  subLabel="Sessions logged this week"
+                  percent={workoutPct}
+                  strokeColor="#FF6F59"
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-xl">This Week vs Last Week</CardTitle>
+                <CardDescription>
+                  Rolling 7-day totals compared with the previous 7 days
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Total Calories (7d)
+                    </p>
+                    <p className="text-lg font-bold">
+                      {Math.round(props.comparison.thisWeekCalories).toLocaleString()}{" "}
+                      kcal
+                    </p>
+                  </div>
+                  <DeltaBadge
+                    current={props.comparison.thisWeekCalories}
+                    previous={props.comparison.lastWeekCalories}
+                    unit=" kcal"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Workout Sessions (7d)
+                    </p>
+                    <p className="text-lg font-bold">
+                      {props.comparison.thisWeekWorkouts} session
+                      {props.comparison.thisWeekWorkouts === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                  <DeltaBadge
+                    current={props.comparison.thisWeekWorkouts}
+                    previous={props.comparison.lastWeekWorkouts}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Lifted Volume (7d)
+                    </p>
+                    <p className="text-lg font-bold">
+                      {Math.round(props.comparison.thisWeekVolumeKg).toLocaleString()}{" "}
+                      kg
+                    </p>
+                  </div>
+                  <DeltaBadge
+                    current={props.comparison.thisWeekVolumeKg}
+                    previous={props.comparison.lastWeekVolumeKg}
+                    unit=" kg"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <DashboardCharts data={props.chartData} />
+        </>
+      )}
+    </div>
+  );
+}

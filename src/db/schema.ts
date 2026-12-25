@@ -305,3 +305,92 @@ export const workoutSet = pgTable(
     index("workout_set_user_exercise_idx").on(table.userId, table.exerciseId),
   ]
 ).enableRLS();
+
+// ============================================================================
+// Subscriptions, webhook idempotency, and admin/system audit log
+// All tables have RLS enabled with default-deny for direct Supabase PostgREST
+// so users can never modify their own role, dates, or billing tokens.
+// ============================================================================
+
+export const subscriptionStatusEnum = pgEnum("subscription_status", [
+  "inactive",
+  "active",
+  "cancelled",
+  "expired",
+  "refunded",
+]);
+
+export const subscriptionSourceEnum = pgEnum("subscription_source", [
+  "payment",
+  "manual",
+]);
+
+export const subscription = pgTable(
+  "subscription",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .unique()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: subscriptionStatusEnum("status").notNull().default("inactive"),
+    startsAt: timestamp("starts_at"),
+    expiresAt: timestamp("expires_at"),
+    source: subscriptionSourceEnum("source").notNull().default("payment"),
+    planCode: text("plan_code"),
+    provider: text("provider"),
+    providerPaymentId: text("provider_payment_id"),
+    providerSubscriptionId: text("provider_subscription_id"),
+    // Server-side encrypted billing token (AES-256-GCM). Never logged or sent to browser.
+    billingTokenEncrypted: text("billing_token_encrypted"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("subscription_status_expires_idx").on(table.status, table.expiresAt),
+    index("subscription_provider_payment_idx").on(table.providerPaymentId),
+    index("subscription_provider_sub_idx").on(table.providerSubscriptionId),
+  ]
+).enableRLS();
+
+export const webhookEvent = pgTable(
+  "webhook_event",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    provider: text("provider").notNull(),
+    eventId: text("event_id").notNull().unique(),
+    eventType: text("event_type").notNull(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    status: text("status").notNull().default("processed"),
+    processedAt: timestamp("processed_at").defaultNow().notNull(),
+  },
+  (table) => [index("webhook_event_provider_idx").on(table.provider)]
+).enableRLS();
+
+export const subscriptionAuditLog = pgTable(
+  "subscription_audit_log",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    targetUserId: text("target_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    actorUserId: text("actor_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    actorLabel: text("actor_label").notNull(),
+    action: text("action").notNull(),
+    oldValue: text("old_value").notNull(),
+    newValue: text("new_value").notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("subscription_audit_target_idx").on(
+      table.targetUserId,
+      table.createdAt
+    ),
+  ]
+).enableRLS();

@@ -2,11 +2,12 @@ import { Suspense } from "react";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { foodLog, workoutSession } from "@/db/schema";
-import { requireSession } from "@/lib/auth-guards";
+import { requireMember } from "@/lib/auth-guards";
 import { CalendarHistory } from "@/components/calendar-history";
+import { Skeleton } from "@/components/ui/skeleton";
 
 async function CalendarContent() {
-  const session = await requireSession("/login");
+  const { session } = await requireMember("/payments");
   const now = new Date();
   const year = now.getFullYear();
   const monthNum = now.getMonth() + 1;
@@ -44,7 +45,7 @@ async function CalendarContent() {
   ).sort();
 
   return (
-    <div className="space-y-6">
+    <div className="content-handoff space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Calendar</h1>
         <p className="mt-1 text-muted-foreground">
@@ -61,11 +62,21 @@ async function CalendarContent() {
   );
 }
 
+function CalendarSkeleton() {
+  return (
+    <div className="space-y-6">
+      <Skeleton className="h-9 w-48" />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Skeleton className="h-80 rounded-xl" />
+        <Skeleton className="h-80 rounded-xl" />
+      </div>
+    </div>
+  );
+}
+
 export default function CalendarPage() {
   return (
-    <Suspense
-      fallback={<p className="text-sm text-muted-foreground">Loading...</p>}
-    >
+    <Suspense fallback={<CalendarSkeleton />}>
       <CalendarContent />
     </Suspense>
   );

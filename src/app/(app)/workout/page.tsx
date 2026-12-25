@@ -2,12 +2,13 @@ import { Suspense } from "react";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { workoutSession, workoutSet } from "@/db/schema";
-import { requireSession } from "@/lib/auth-guards";
+import { requireMember } from "@/lib/auth-guards";
 import { getTodayIsoDate } from "@/lib/validators/tracking";
 import { WorkoutTracker } from "@/components/workout-tracker";
+import { Skeleton } from "@/components/ui/skeleton";
 
 async function WorkoutContent() {
-  const session = await requireSession("/login");
+  const { session } = await requireMember("/payments");
   const today = getTodayIsoDate();
 
   const [sessionRow] = await db
@@ -41,14 +42,26 @@ async function WorkoutContent() {
         .orderBy(asc(workoutSet.createdAt), asc(workoutSet.setNumber))
     : [];
 
-  return <WorkoutTracker initialDate={today} initialSets={sets} />;
+  return (
+    <div className="content-handoff">
+      <WorkoutTracker initialDate={today} initialSets={sets} />
+    </div>
+  );
+}
+
+function WorkoutSkeleton() {
+  return (
+    <div className="space-y-6">
+      <Skeleton className="h-9 w-56" />
+      <Skeleton className="h-44 w-full rounded-xl" />
+      <Skeleton className="h-64 w-full rounded-xl" />
+    </div>
+  );
 }
 
 export default function WorkoutPage() {
   return (
-    <Suspense
-      fallback={<p className="text-sm text-muted-foreground">Loading...</p>}
-    >
+    <Suspense fallback={<WorkoutSkeleton />}>
       <WorkoutContent />
     </Suspense>
   );

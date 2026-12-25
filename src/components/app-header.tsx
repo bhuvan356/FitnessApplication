@@ -1,15 +1,24 @@
-import { getServerSession, isAdminRole } from "@/lib/auth-guards";
+import { getServerSession } from "@/lib/auth-guards";
+import { getUserAccessState } from "@/lib/subscriptions";
 import { AppNav } from "@/components/app-nav";
 
 export async function AppHeader() {
   const session = await getServerSession();
-  const user = session
-    ? {
+  if (!session) {
+    return <AppNav user={null} />;
+  }
+
+  const access = await getUserAccessState(session.user.id);
+
+  return (
+    <AppNav
+      user={{
         name: session.user.name,
         email: session.user.email,
-        isAdmin: isAdminRole(session.user.role),
-      }
-    : null;
-
-  return <AppNav user={user} />;
+        isAdmin: access.isAdmin,
+        hasMemberAccess: access.hasMemberAccess,
+        effectiveRole: access.effectiveRole,
+      }}
+    />
+  );
 }

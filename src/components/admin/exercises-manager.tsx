@@ -7,11 +7,11 @@ import {
   CheckCircle2,
   Loader2,
   Plus,
-  Trash2,
   Upload,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { HoldToConfirmButton } from "@/components/ui/hold-to-confirm-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -110,9 +110,6 @@ export function ExercisesManager({
   }
 
   async function handleDelete(item: AdminExerciseRow) {
-    if (!window.confirm(`Delete "${item.name}" from the exercise library?`)) {
-      return;
-    }
     setBusyId(item.id);
     setErrorMsg(null);
     try {
@@ -343,15 +340,14 @@ export function ExercisesManager({
                           >
                             {item.isActive ? "Hide" : "Show"}
                           </Button>
-                          <Button
-                            size="icon"
-                            variant="destructive"
-                            aria-label={`Delete ${item.name}`}
+                          <HoldToConfirmButton
+                            size="xs"
+                            label="Hold"
+                            holdingLabel="Deleting..."
+                            ariaLabel={`Hold to delete ${item.name}`}
                             disabled={busyId === item.id}
-                            onClick={() => handleDelete(item)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                            onConfirm={() => handleDelete(item)}
+                          />
                         </div>
                       </td>
                     </tr>

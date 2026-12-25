@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { foodLog, workoutSession } from "@/db/schema";
-import { getAuthenticatedApiSession } from "@/lib/auth-guards";
+import { getMemberApiSession } from "@/lib/auth-guards";
 import { monthStringSchema } from "@/lib/validators/tracking";
 
 export async function GET(req: NextRequest) {
-  const authResult = await getAuthenticatedApiSession();
+  const authResult = await getMemberApiSession();
   if (!authResult.session) {
     return NextResponse.json(
       { error: authResult.error },

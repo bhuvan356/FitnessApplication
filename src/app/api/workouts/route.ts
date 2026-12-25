@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { workoutSession, workoutSet } from "@/db/schema";
-import { getAuthenticatedApiSession } from "@/lib/auth-guards";
+import { getMemberApiSession } from "@/lib/auth-guards";
 import {
   dateStringSchema,
   getTodayIsoDate,
@@ -10,7 +10,7 @@ import {
 } from "@/lib/validators/tracking";
 
 export async function GET(req: NextRequest) {
-  const authResult = await getAuthenticatedApiSession();
+  const authResult = await getMemberApiSession();
   if (!authResult.session) {
     return NextResponse.json(
       { error: authResult.error },
@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const authResult = await getAuthenticatedApiSession();
+  const authResult = await getMemberApiSession();
   if (!authResult.session) {
     return NextResponse.json(
       { error: authResult.error },

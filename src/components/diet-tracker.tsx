@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, Loader2, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, Loader2, Plus } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { HoldToConfirmButton } from "@/components/ui/hold-to-confirm-button";
+import { SaveProgressButton } from "@/components/ui/save-progress-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -385,14 +386,13 @@ export function DietTracker({
             </div>
 
             <div className="sm:col-span-2 lg:col-span-4">
-              <Button type="submit" disabled={submitting}>
-                {submitting ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Plus className="mr-2 h-4 w-4" />
-                )}
-                Add to {MEALS.find((m) => m.key === form.mealType)?.label}
-              </Button>
+              <SaveProgressButton
+                type="submit"
+                saving={submitting}
+                idleLabel={`Add to ${MEALS.find((m) => m.key === form.mealType)?.label}`}
+                savingLabel="Logging food..."
+                icon={<Plus className="h-4 w-4" />}
+              />
             </div>
           </form>
         </CardContent>
@@ -436,15 +436,14 @@ export function DietTracker({
                             {entry.fatG}g
                           </div>
                         </div>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label={`Remove ${entry.foodName}`}
+                        <HoldToConfirmButton
+                          size="xs"
+                          label="Hold"
+                          holdingLabel="Deleting..."
+                          ariaLabel={`Hold to remove ${entry.foodName}`}
                           disabled={busyId === entry.id}
-                          onClick={() => handleDelete(entry.id)}
-                        >
-                          <Trash2 className="h-4 w-4 text-muted-foreground" />
-                        </Button>
+                          onConfirm={() => handleDelete(entry.id)}
+                        />
                       </li>
                     ))}
                   </ul>

@@ -1,9 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, Ban, CheckCircle2, Shield, ShieldOff } from "lucide-react";
+import {
+  AlertCircle,
+  Ban,
+  CalendarClock,
+  CheckCircle2,
+  History,
+  Shield,
+  ShieldOff,
+  UserCheck,
+  UserMinus,
+} from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { SaveProgressButton } from "@/components/ui/save-progress-button";
 import {
   Card,
   CardContent,
@@ -22,23 +35,96 @@ export interface AdminUserRow {
   emailVerified: boolean;
   twoFactorEnabled: boolean | null;
   createdAt: string;
+  subStatus: "inactive" | "active" | "cancelled" | "expired" | "refunded" | null;
+  subStartsAt: string | null;
+  subExpiresAt: string | null;
+  subSource: "payment" | "manual" | null;
+  subPlanCode: string | null;
+  subProvider: string | null;
+}
+
+export interface AuditLogRow {
+  id: string;
+  targetUserId: string;
+  targetEmail: string;
+  actorLabel: string;
+  action: string;
+  oldValue: string;
+  newValue: string;
+  note: string | null;
+  createdAt: string;
+}
+
+function toDateInputValue(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toISOString().slice(0, 10);
+}
+
+function formatDateShort(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function formatSnapshot(jsonStr: string): string {
+  try {
+    const obj = JSON.parse(jsonStr) as Record<string, unknown>;
+    const parts: string[] = [];
+    if (obj.role) parts.push(`role:${String(obj.role)}`);
+    if (obj.status) parts.push(`status:${String(obj.status)}`);
+    if (obj.source) parts.push(`src:${String(obj.source)}`);
+    if (obj.expiresAt) parts.push(`exp:${formatDateShort(String(obj.expiresAt))}`);
+    return parts.join(" · ") || jsonStr;
+  } catch {
+    return jsonStr;
+  }
 }
 
 export function UsersManager({
   initialUsers,
+  initialAuditLogs,
   currentAdminId,
 }: {
   initialUsers: AdminUserRow[];
+  initialAuditLogs: AuditLogRow[];
   currentAdminId: string;
 }) {
   const [users, setUsers] = useState<AdminUserRow[]>(initialUsers);
+  const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>(initialAuditLogs);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editStart, setEditStart] = useState("");
+  const [editExpiry, setEditExpiry] = useState("");
+  const [editNote, setEditNote] = useState("");
+  const [savedEditId, setSavedEditId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  async function updateUser(
+  function openDateEditor(u: AdminUserRow) {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const in30DaysIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+
+    setEditingId(u.id);
+    setEditStart(toDateInputValue(u.subStartsAt) || todayIso);
+    setEditExpiry(toDateInputValue(u.subExpiresAt) || in30DaysIso);
+    setEditNote("");
+    setSavedEditId(null);
+  }
+
+  async function patchUser(
     id: string,
-    payload: { role?: "user" | "admin"; banned?: boolean; banReason?: string | null }
+    payload: Record<string, unknown>,
+    successLabel: string
   ) {
     setBusyId(id);
     setErrorMsg(null);
@@ -53,150 +139,415 @@ export function UsersManager({
       const json = await res.json();
       if (!res.ok) {
         setErrorMsg(json.error ?? "Failed to update user.");
-        return;
+        return false;
       }
 
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === id
-            ? {
-                ...u,
-                role: json.user.role,
-                banned: json.user.banned,
-                banReason: json.user.banReason,
-              }
-            : u
-        )
-      );
-      setStatusMsg(`Updated ${json.user.email}.`);
+      if (json.user) {
+        setNowMs(Date.now());
+        setUsers((prev) =>
+          prev.map((u) => (u.id === id ? { ...u, ...json.user } : u))
+        );
+      }
+      if (json.auditLog) {
+        setAuditLogs((prev) => [
+          {
+            ...json.auditLog,
+            targetEmail: json.auditLog.targetEmail ?? id,
+          },
+          ...prev,
+        ]);
+      }
+      setStatusMsg(successLabel);
+      return true;
     } finally {
       setBusyId(null);
     }
   }
 
+  async function handleSaveDates(u: AdminUserRow) {
+    if (!editStart || !editExpiry) {
+      setErrorMsg("Both start date and expiry date are required.");
+      return;
+    }
+
+    const startsAt = new Date(`${editStart}T00:00:00.000Z`).toISOString();
+    const expiresAt = new Date(`${editExpiry}T23:59:59.000Z`).toISOString();
+
+    const ok = await patchUser(
+      u.id,
+      {
+        membershipAction: "edit_dates",
+        startsAt,
+        expiresAt,
+        note: editNote.trim() || undefined,
+      },
+      `Updated membership dates for ${u.email}.`
+    );
+
+    if (ok) {
+      setSavedEditId(u.id);
+      setTimeout(() => {
+        setEditingId((curr) => (curr === u.id ? null : curr));
+        setSavedEditId(null);
+      }, 650);
+    }
+  }
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Users ({users.length})</CardTitle>
-        <CardDescription>
-          Manage roles and account access. You cannot demote or ban your own
-          admin account.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {errorMsg && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>{errorMsg}</AlertDescription>
-          </Alert>
-        )}
-        {statusMsg && (
-          <Alert>
-            <CheckCircle2 className="h-4 w-4" />
-            <AlertDescription>{statusMsg}</AlertDescription>
-          </Alert>
-        )}
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Users ({users.length})</CardTitle>
+          <CardDescription>
+            One-click Member grants 30 days starting today (editable). Visitor
+            ends access immediately while keeping training history.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {errorMsg && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>{errorMsg}</AlertDescription>
+            </Alert>
+          )}
+          {statusMsg && (
+            <Alert>
+              <CheckCircle2 className="h-4 w-4" />
+              <AlertDescription>{statusMsg}</AlertDescription>
+            </Alert>
+          )}
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b text-muted-foreground">
-                <th className="py-2 pr-4 font-medium">Name</th>
-                <th className="py-2 pr-4 font-medium">Email</th>
-                <th className="py-2 pr-4 font-medium">Role</th>
-                <th className="py-2 pr-4 font-medium">Status</th>
-                <th className="py-2 pr-4 font-medium">2FA</th>
-                <th className="py-2 font-medium text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="py-6 text-center text-muted-foreground"
-                  >
-                    No users found.
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b text-muted-foreground">
+                  <th className="py-2 pr-4 font-medium">User</th>
+                  <th className="py-2 pr-4 font-medium">Role</th>
+                  <th className="py-2 pr-4 font-medium">Start Date</th>
+                  <th className="py-2 pr-4 font-medium">Expiry Date</th>
+                  <th className="py-2 pr-4 font-medium">Source</th>
+                  <th className="py-2 font-medium text-right">Actions</th>
                 </tr>
-              ) : (
-                users.map((u) => {
-                  const isSelf = u.id === currentAdminId;
-                  const isAdmin = (u.role ?? "")
-                    .split(",")
-                    .map((r) => r.trim().toLowerCase())
-                    .includes("admin");
+              </thead>
+              <tbody>
+                {users.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="py-6 text-center text-muted-foreground"
+                    >
+                      No users found.
+                    </td>
+                  </tr>
+                ) : (
+                  users.map((u) => {
+                    const isSelf = u.id === currentAdminId;
+                    const isAdmin = (u.role ?? "")
+                      .split(",")
+                      .map((r) => r.trim().toLowerCase())
+                      .includes("admin");
+                    const isActiveMember =
+                      (u.subStatus === "active" || u.subStatus === "cancelled") &&
+                      u.subExpiresAt !== null &&
+                      new Date(u.subExpiresAt).getTime() > nowMs;
+                    const displayRole = isAdmin
+                      ? "admin"
+                      : isActiveMember
+                      ? "member"
+                      : "visitor";
+                    const isEditing = editingId === u.id;
 
-                  return (
-                    <tr key={u.id} className="border-b last:border-b-0">
-                      <td className="py-3 pr-4 font-medium">{u.name}</td>
-                      <td className="py-3 pr-4 text-muted-foreground">
-                        {u.email}
+                    return (
+                      <tr
+                        key={u.id}
+                        className="border-b align-top last:border-b-0"
+                      >
+                        <td className="py-3 pr-4">
+                          <div className="font-medium text-foreground">
+                            {u.name}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {u.email}
+                          </div>
+                          {u.banned && (
+                            <span className="mt-1 inline-flex rounded bg-[#fdecea] px-1.5 py-0.5 text-[11px] font-semibold text-[#8f1d14]">
+                              Banned
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span
+                            className={
+                              displayRole === "admin"
+                                ? "inline-flex items-center rounded-full bg-[var(--brand-earth)] px-2.5 py-0.5 text-xs font-semibold text-white"
+                                : displayRole === "member"
+                                ? "inline-flex items-center rounded-full bg-[var(--brand-primary)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
+                                : "inline-flex items-center rounded-full bg-[var(--brand-slate-soft)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
+                            }
+                          >
+                            {displayRole}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-4 whitespace-nowrap text-muted-foreground">
+                          {formatDateShort(u.subStartsAt)}
+                        </td>
+                        <td className="py-3 pr-4 whitespace-nowrap text-muted-foreground">
+                          {formatDateShort(u.subExpiresAt)}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span className="text-xs font-medium capitalize text-muted-foreground">
+                            {u.subSource ?? "—"}
+                          </span>
+                        </td>
+                        <td className="py-3 text-right">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            {isActiveMember ? (
+                              <Button
+                                size="xs"
+                                variant="secondary"
+                                disabled={busyId === u.id || isSelf}
+                                onClick={() =>
+                                  patchUser(
+                                    u.id,
+                                    { membershipAction: "make_visitor" },
+                                    `Converted ${u.email} to visitor (access ended immediately).`
+                                  )
+                                }
+                              >
+                                <UserMinus className="h-3.5 w-3.5" />
+                                Make Visitor
+                              </Button>
+                            ) : (
+                              <Button
+                                size="xs"
+                                variant="default"
+                                disabled={busyId === u.id}
+                                onClick={() =>
+                                  patchUser(
+                                    u.id,
+                                    { membershipAction: "make_member" },
+                                    `Granted 30-day membership to ${u.email}.`
+                                  )
+                                }
+                              >
+                                <UserCheck className="h-3.5 w-3.5" />
+                                Make Member (30d)
+                              </Button>
+                            )}
+
+                            <Button
+                              size="xs"
+                              variant="outline"
+                              disabled={busyId === u.id}
+                              onClick={() =>
+                                isEditing
+                                  ? setEditingId(null)
+                                  : openDateEditor(u)
+                              }
+                            >
+                              <CalendarClock className="h-3.5 w-3.5" />
+                              {isEditing ? "Close" : "Edit dates"}
+                            </Button>
+
+                            <Button
+                              size="xs"
+                              variant="earth"
+                              disabled={busyId === u.id || (isSelf && isAdmin)}
+                              onClick={() =>
+                                patchUser(
+                                  u.id,
+                                  { role: isAdmin ? "visitor" : "admin" },
+                                  `Updated admin role for ${u.email}.`
+                                )
+                              }
+                            >
+                              {isAdmin ? (
+                                <>
+                                  <ShieldOff className="h-3.5 w-3.5" />
+                                  Revoke Admin
+                                </>
+                              ) : (
+                                <>
+                                  <Shield className="h-3.5 w-3.5" />
+                                  Make Admin
+                                </>
+                              )}
+                            </Button>
+
+                            <Button
+                              size="xs"
+                              variant={u.banned ? "slate" : "destructive"}
+                              disabled={busyId === u.id || isSelf}
+                              onClick={() =>
+                                patchUser(
+                                  u.id,
+                                  { banned: !u.banned },
+                                  `${u.banned ? "Unbanned" : "Banned"} ${u.email}.`
+                                )
+                              }
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                              {u.banned ? "Unban" : "Ban"}
+                            </Button>
+                          </div>
+
+                          {isEditing && (
+                            <div className="mt-3 rounded-lg border border-[var(--brand-sand)] bg-[var(--brand-surface)] p-3 text-left">
+                              <div className="grid gap-3 sm:grid-cols-3">
+                                <div className="space-y-1">
+                                  <Label
+                                    htmlFor={`start-${u.id}`}
+                                    className="text-xs"
+                                  >
+                                    Start Date
+                                  </Label>
+                                  <Input
+                                    id={`start-${u.id}`}
+                                    type="date"
+                                    value={editStart}
+                                    onChange={(e) =>
+                                      setEditStart(e.target.value)
+                                    }
+                                    className="h-8 bg-card text-xs"
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <Label
+                                    htmlFor={`exp-${u.id}`}
+                                    className="text-xs"
+                                  >
+                                    Expiry Date
+                                  </Label>
+                                  <Input
+                                    id={`exp-${u.id}`}
+                                    type="date"
+                                    value={editExpiry}
+                                    onChange={(e) =>
+                                      setEditExpiry(e.target.value)
+                                    }
+                                    className="h-8 bg-card text-xs"
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <Label
+                                    htmlFor={`note-${u.id}`}
+                                    className="text-xs"
+                                  >
+                                    Audit Note
+                                  </Label>
+                                  <Input
+                                    id={`note-${u.id}`}
+                                    placeholder="e.g. Complimentary month"
+                                    value={editNote}
+                                    onChange={(e) =>
+                                      setEditNote(e.target.value)
+                                    }
+                                    className="h-8 bg-card text-xs"
+                                  />
+                                </div>
+                              </div>
+                              <div className="mt-3 flex justify-end gap-2">
+                                <Button
+                                  size="xs"
+                                  variant="ghost"
+                                  onClick={() => setEditingId(null)}
+                                >
+                                  Cancel
+                                </Button>
+                                <SaveProgressButton
+                                  size="xs"
+                                  variant="default"
+                                  saving={busyId === u.id}
+                                  saved={savedEditId === u.id}
+                                  idleLabel="Save dates"
+                                  savingLabel="Saving..."
+                                  savedLabel="Saved"
+                                  onClick={() => handleSaveDates(u)}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-xl">
+            <History className="h-5 w-5 text-[var(--brand-earth)]" />
+            Membership &amp; Role Audit Log ({auditLogs.length})
+          </CardTitle>
+          <CardDescription>
+            Every manual override, webhook activation, renewal, refund, and
+            automatic expiry is recorded here.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b text-muted-foreground">
+                  <th className="py-2 pr-3 font-medium">When</th>
+                  <th className="py-2 pr-3 font-medium">Actor</th>
+                  <th className="py-2 pr-3 font-medium">User</th>
+                  <th className="py-2 pr-3 font-medium">Action</th>
+                  <th className="py-2 pr-3 font-medium">Old Value</th>
+                  <th className="py-2 font-medium">New Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditLogs.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="py-6 text-center text-muted-foreground"
+                    >
+                      No membership changes logged yet.
+                    </td>
+                  </tr>
+                ) : (
+                  auditLogs.map((log) => (
+                    <tr key={log.id} className="border-b last:border-b-0">
+                      <td className="py-2.5 pr-3 whitespace-nowrap text-muted-foreground">
+                        {new Date(log.createdAt).toLocaleString()}
                       </td>
-                      <td className="py-3 pr-4">
-                        <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-medium">
-                          {isAdmin ? "admin" : "user"}
+                      <td className="py-2.5 pr-3 font-medium">
+                        {log.actorLabel}
+                      </td>
+                      <td className="py-2.5 pr-3 text-muted-foreground">
+                        {log.targetEmail}
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <span className="rounded bg-[var(--brand-slate-soft)] px-1.5 py-0.5 font-mono text-[11px] text-[#111111]">
+                          {log.action}
                         </span>
                       </td>
-                      <td className="py-3 pr-4">
-                        {u.banned ? (
-                          <span className="inline-flex items-center rounded-md bg-destructive/15 px-2 py-0.5 text-xs font-medium text-destructive">
-                            Banned
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center rounded-md bg-accent px-2 py-0.5 text-xs font-medium">
-                            Active
-                          </span>
+                      <td className="py-2.5 pr-3 text-muted-foreground">
+                        {formatSnapshot(log.oldValue)}
+                      </td>
+                      <td className="py-2.5 text-foreground">
+                        <div>{formatSnapshot(log.newValue)}</div>
+                        {log.note && (
+                          <div className="mt-0.5 text-[11px] text-muted-foreground">
+                            {log.note}
+                          </div>
                         )}
                       </td>
-                      <td className="py-3 pr-4 text-muted-foreground">
-                        {u.twoFactorEnabled ? "On" : "Off"}
-                      </td>
-                      <td className="py-3 text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busyId === u.id || (isSelf && isAdmin)}
-                            onClick={() =>
-                              updateUser(u.id, {
-                                role: isAdmin ? "user" : "admin",
-                              })
-                            }
-                          >
-                            {isAdmin ? (
-                              <>
-                                <ShieldOff className="mr-1 h-3.5 w-3.5" />
-                                Make user
-                              </>
-                            ) : (
-                              <>
-                                <Shield className="mr-1 h-3.5 w-3.5" />
-                                Make admin
-                              </>
-                            )}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant={u.banned ? "secondary" : "destructive"}
-                            disabled={busyId === u.id || isSelf}
-                            onClick={() =>
-                              updateUser(u.id, { banned: !u.banned })
-                            }
-                          >
-                            <Ban className="mr-1 h-3.5 w-3.5" />
-                            {u.banned ? "Unban" : "Ban"}
-                          </Button>
-                        </div>
-                      </td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </CardContent>
-    </Card>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

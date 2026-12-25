@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, Save } from "lucide-react";
+import { AlertCircle, CheckCircle2, Save } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { SaveProgressButton } from "@/components/ui/save-progress-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -50,12 +50,14 @@ export function HealthProfileForm({
   });
 
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
+    setSaved(false);
     setErrorMsg(null);
     setStatusMsg(null);
 
@@ -70,7 +72,9 @@ export function HealthProfileForm({
         setErrorMsg(json.error ?? "Failed to save health details.");
         return;
       }
+      setSaved(true);
       setStatusMsg("Health details saved.");
+      setTimeout(() => setSaved(false), 1800);
     } finally {
       setSaving(false);
     }
@@ -261,14 +265,15 @@ export function HealthProfileForm({
             />
           </div>
 
-          <Button type="submit" disabled={saving}>
-            {saving ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="mr-2 h-4 w-4" />
-            )}
-            Save health details
-          </Button>
+          <SaveProgressButton
+            type="submit"
+            saving={saving}
+            saved={saved}
+            idleLabel="Save health details"
+            savingLabel="Saving health details..."
+            savedLabel="Health details saved"
+            icon={<Save className="h-4 w-4" />}
+          />
         </form>
       </CardContent>
     </Card>

@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, asc, eq, ilike, or } from "drizzle-orm";
 import { db } from "@/db";
 import { exercise } from "@/db/schema";
-import { getAuthenticatedApiSession } from "@/lib/auth-guards";
+import { getMemberApiSession } from "@/lib/auth-guards";
 import { escapeLikePattern } from "@/lib/validators/library";
 
 const MIN_QUERY_LENGTH = 2;
 const MAX_RESULTS = 15;
 
 export async function GET(req: NextRequest) {
-  const authResult = await getAuthenticatedApiSession();
+  const authResult = await getMemberApiSession();
   if (!authResult.session) {
     return NextResponse.json(
       { error: authResult.error },

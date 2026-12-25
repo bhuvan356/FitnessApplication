@@ -1,6 +1,11 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import {
+  getUserAccessState,
+  isAdminRoleString,
+  type UserAccessState,
+} from "@/lib/subscriptions";
 
 export type AppSession = NonNullable<
   Awaited<ReturnType<typeof auth.api.getSession>>
@@ -22,11 +27,7 @@ export async function requireSession(redirectTo = "/login"): Promise<AppSession>
 }
 
 export function isAdminRole(role: string | null | undefined): boolean {
-  if (!role) return false;
-  return role
-    .split(",")
-    .map((r) => r.trim().toLowerCase())
-    .includes("admin");
+  return isAdminRoleString(role);
 }
 
 export async function requireAdmin(): Promise<AppSession> {
@@ -35,6 +36,22 @@ export async function requireAdmin(): Promise<AppSession> {
     redirect("/");
   }
   return session;
+}
+
+/**
+ * Enforces paid member (or admin) access on protected pages (/workout, /diet, /calendar).
+ * Automatically checks subscription expiry on every request and redirects unpaid visitors
+ * to /payments.
+ */
+export async function requireMember(
+  redirectTo = "/payments"
+): Promise<{ session: AppSession; access: UserAccessState }> {
+  const session = await requireSession("/login");
+  const access = await getUserAccessState(session.user.id);
+  if (!access.hasMemberAccess) {
+    redirect(redirectTo);
+  }
+  return { session, access };
 }
 
 /**
@@ -47,6 +64,23 @@ export async function getAuthenticatedApiSession() {
     return { session: null, status: 401 as const, error: "Unauthorized" };
   }
   return { session, status: 200 as const, error: null };
+}
+
+export async function getMemberApiSession() {
+  const { session, status, error } = await getAuthenticatedApiSession();
+  if (!session) {
+    return { session: null, access: null, status, error };
+  }
+  const access = await getUserAccessState(session.user.id);
+  if (!access.hasMemberAccess) {
+    return {
+      session: null,
+      access,
+      status: 403 as const,
+      error: "Active membership required. Upgrade on /payments to continue.",
+    };
+  }
+  return { session, access, status: 200 as const, error: null };
 }
 
 export async function getAdminApiSession() {

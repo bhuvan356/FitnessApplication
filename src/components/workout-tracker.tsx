@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, Loader2, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, Loader2, Plus } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { HoldToConfirmButton } from "@/components/ui/hold-to-confirm-button";
+import { SaveProgressButton } from "@/components/ui/save-progress-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -236,14 +237,13 @@ export function WorkoutTracker({
             </div>
 
             <div className="sm:col-span-2 lg:col-span-5">
-              <Button type="submit" disabled={submitting}>
-                {submitting ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Plus className="mr-2 h-4 w-4" />
-                )}
-                Add set
-              </Button>
+              <SaveProgressButton
+                type="submit"
+                saving={submitting}
+                idleLabel="Add set"
+                savingLabel="Logging set..."
+                icon={<Plus className="h-4 w-4" />}
+              />
             </div>
           </form>
         </CardContent>
@@ -286,15 +286,14 @@ export function WorkoutTracker({
                             {s.rpe ?? "—"}
                           </td>
                           <td className="py-2.5 text-right">
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              aria-label={`Remove set ${s.setNumber}`}
+                            <HoldToConfirmButton
+                              size="xs"
+                              label="Hold"
+                              holdingLabel="Deleting..."
+                              ariaLabel={`Hold to remove set ${s.setNumber}`}
                               disabled={busyId === s.id}
-                              onClick={() => handleDeleteSet(s.id)}
-                            >
-                              <Trash2 className="h-4 w-4 text-muted-foreground" />
-                            </Button>
+                              onConfirm={() => handleDeleteSet(s.id)}
+                            />
                           </td>
                         </tr>
                       ))}

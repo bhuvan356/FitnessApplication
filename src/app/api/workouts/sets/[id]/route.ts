@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { workoutSet } from "@/db/schema";
-import { getAuthenticatedApiSession } from "@/lib/auth-guards";
+import { getMemberApiSession } from "@/lib/auth-guards";
 import { isValidUuid } from "@/lib/validators/library";
 
 export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const authResult = await getAuthenticatedApiSession();
+  const authResult = await getMemberApiSession();
   if (!authResult.session) {
     return NextResponse.json(
       { error: authResult.error },
