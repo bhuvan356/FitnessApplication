@@ -11,11 +11,17 @@ import {
 } from "@/lib/email";
 
 export const auth = betterAuth({
-  appName: "Fitness Application",
+  appName: "Elev8 Fitness",
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,
   }),
+  session: {
+    cookieCache: {
+      enabled: true,
+      maxAge: 60, // 60-second signed cookie cache eliminates redundant DB session lookups
+    },
+  },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,

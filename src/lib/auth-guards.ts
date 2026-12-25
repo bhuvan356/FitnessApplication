@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -11,12 +12,13 @@ export type AppSession = NonNullable<
   Awaited<ReturnType<typeof auth.api.getSession>>
 >;
 
-export async function getServerSession(): Promise<AppSession | null> {
+// Deduplicate session lookups across AppHeader and page components within a single request.
+export const getServerSession = cache(async (): Promise<AppSession | null> => {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
   return session ?? null;
-}
+});
 
 export async function requireSession(redirectTo = "/login"): Promise<AppSession> {
   const session = await getServerSession();

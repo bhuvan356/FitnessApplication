@@ -1,3 +1,4 @@
+import { cache } from "react";
 import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -135,21 +136,16 @@ export function computeRenewalWindow(
 }
 
 /**
- * Checks the user's current membership and automatically expires overdue
- * subscriptions on every protected request. Preserves all workout/diet history.
+ * Checks the user's current membership in a single LEFT JOIN query and
+ * automatically expires overdue subscriptions on every protected request.
+ * Deduplicated per request via React cache() so AppHeader and pages share 1 DB call.
  */
-export async function getUserAccessState(
-  userId: string
-): Promise<UserAccessState> {
-  const [[userRow], [subRow]] = await Promise.all([
-    db
-      .select({ id: user.id, role: user.role })
-      .from(user)
-      .where(eq(user.id, userId))
-      .limit(1),
-    db
+export const getUserAccessState = cache(
+  async (userId: string): Promise<UserAccessState> => {
+    const [joined] = await db
       .select({
-        id: subscription.id,
+        role: user.role,
+        subId: subscription.id,
         status: subscription.status,
         startsAt: subscription.startsAt,
         expiresAt: subscription.expiresAt,
@@ -157,19 +153,31 @@ export async function getUserAccessState(
         planCode: subscription.planCode,
         provider: subscription.provider,
       })
-      .from(subscription)
-      .where(eq(subscription.userId, userId))
-      .limit(1),
-  ]);
+      .from(user)
+      .leftJoin(subscription, eq(subscription.userId, user.id))
+      .where(eq(user.id, userId))
+      .limit(1);
 
-  const storedRole = userRow?.role ?? "visitor";
-  const isAdmin = isAdminRoleString(storedRole);
-  const now = new Date();
+    const subRow = joined?.subId
+      ? {
+          id: joined.subId,
+          status: joined.status!,
+          startsAt: joined.startsAt,
+          expiresAt: joined.expiresAt,
+          source: joined.source!,
+          planCode: joined.planCode,
+          provider: joined.provider,
+        }
+      : null;
 
-  let status: SubscriptionStatus = subRow?.status ?? "inactive";
-  const startsAt = subRow?.startsAt ?? null;
-  const expiresAt = subRow?.expiresAt ?? null;
-  const source: SubscriptionSource | null = subRow?.source ?? null;
+    const storedRole = joined?.role ?? "visitor";
+    const isAdmin = isAdminRoleString(storedRole);
+    const now = new Date();
+
+    let status: SubscriptionStatus = subRow?.status ?? "inactive";
+    const startsAt = subRow?.startsAt ?? null;
+    const expiresAt = subRow?.expiresAt ?? null;
+    const source: SubscriptionSource | null = subRow?.source ?? null;
 
   // Automatic expiry enforcement on every protected request
   const isWindowValid =
@@ -249,7 +257,7 @@ export async function getUserAccessState(
     provider: subRow?.provider ?? null,
     daysRemaining,
   };
-}
+});
 
 export interface UpdateMembershipInput {
   targetUserId: string;

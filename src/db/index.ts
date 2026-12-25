@@ -8,16 +8,19 @@ const globalForDb = globalThis as unknown as {
 
 const connectionString = process.env.DATABASE_URL;
 
-// Disable prepared statements (`prepare: false`) for Supabase Transaction Pooler
-// compatibility in Vercel serverless functions.
+// Reuse the pooled client across warm Vercel serverless invocations and dev HMR.
+// Disable prepared statements (`prepare: false`) for Supabase Transaction Pooler (port 6543).
 const client =
   globalForDb.pgClient ??
   (connectionString
-    ? postgres(connectionString, { prepare: false })
-    : postgres({ prepare: false }));
+    ? postgres(connectionString, {
+        prepare: false,
+        max: 5,
+        idle_timeout: 20,
+        connect_timeout: 10,
+      })
+    : postgres({ prepare: false, max: 1 }));
 
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.pgClient = client;
-}
+globalForDb.pgClient = client;
 
 export const db = drizzle({ client, schema });

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { format } from "date-fns";
 import {
   Calendar,
@@ -202,9 +202,10 @@ async function HomeWelcome() {
   ]);
 
   const sessionDateById = new Map(sessionRows.map((s) => [s.id, s.loggedDate]));
+  const sessionIds = sessionRows.map((s) => s.id);
 
   const setRows =
-    sessionRows.length > 0
+    sessionIds.length > 0
       ? await db
           .select({
             workoutSessionId: workoutSet.workoutSessionId,
@@ -212,7 +213,12 @@ async function HomeWelcome() {
             weightKg: workoutSet.weightKg,
           })
           .from(workoutSet)
-          .where(eq(workoutSet.userId, userId))
+          .where(
+            and(
+              eq(workoutSet.userId, userId),
+              inArray(workoutSet.workoutSessionId, sessionIds)
+            )
+          )
       : [];
 
   const calorieByDate = new Map<string, number>();
