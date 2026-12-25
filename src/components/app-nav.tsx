@@ -165,6 +165,7 @@ export function AppNav({ user }: { user: NavUser | null }) {
               <Link
                 key={item.href}
                 href={targetHref}
+                prefetch={false}
                 ref={(el) => {
                   linkRefs.current[item.href] = el;
                 }}

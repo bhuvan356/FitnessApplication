@@ -11,36 +11,29 @@ async function WorkoutContent() {
   const { session } = await requireMember("/payments");
   const today = getTodayIsoDate();
 
-  const [sessionRow] = await db
-    .select({ id: workoutSession.id })
-    .from(workoutSession)
+  // Single JOIN query instead of 2 sequential round-trips
+  const sets = await db
+    .select({
+      id: workoutSet.id,
+      exerciseName: workoutSet.exerciseName,
+      setNumber: workoutSet.setNumber,
+      reps: workoutSet.reps,
+      weightKg: workoutSet.weightKg,
+      rpe: workoutSet.rpe,
+    })
+    .from(workoutSet)
+    .innerJoin(
+      workoutSession,
+      eq(workoutSet.workoutSessionId, workoutSession.id)
+    )
     .where(
       and(
         eq(workoutSession.userId, session.user.id),
-        eq(workoutSession.loggedDate, today)
+        eq(workoutSession.loggedDate, today),
+        eq(workoutSet.userId, session.user.id)
       )
     )
-    .limit(1);
-
-  const sets = sessionRow
-    ? await db
-        .select({
-          id: workoutSet.id,
-          exerciseName: workoutSet.exerciseName,
-          setNumber: workoutSet.setNumber,
-          reps: workoutSet.reps,
-          weightKg: workoutSet.weightKg,
-          rpe: workoutSet.rpe,
-        })
-        .from(workoutSet)
-        .where(
-          and(
-            eq(workoutSet.workoutSessionId, sessionRow.id),
-            eq(workoutSet.userId, session.user.id)
-          )
-        )
-        .orderBy(asc(workoutSet.createdAt), asc(workoutSet.setNumber))
-    : [];
+    .orderBy(asc(workoutSet.createdAt), asc(workoutSet.setNumber));
 
   return (
     <div className="content-handoff">

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, lte } from "drizzle-orm";
 import { format } from "date-fns";
 import {
   Calendar,
@@ -162,7 +162,7 @@ async function HomeWelcome() {
   const thisWeekSet = new Set(thisWeekDates);
   const lastWeekSet = new Set(lastWeekDates);
 
-  const [access, foodRows, sessionRows, [profile]] = await Promise.all([
+  const [access, foodRows, workoutRows, [profile]] = await Promise.all([
     getUserAccessState(userId),
     db
       .select({
@@ -180,10 +180,14 @@ async function HomeWelcome() {
       ),
     db
       .select({
-        id: workoutSession.id,
+        sessionId: workoutSession.id,
         loggedDate: workoutSession.loggedDate,
+        setId: workoutSet.id,
+        reps: workoutSet.reps,
+        weightKg: workoutSet.weightKg,
       })
       .from(workoutSession)
+      .leftJoin(workoutSet, eq(workoutSet.workoutSessionId, workoutSession.id))
       .where(
         and(
           eq(workoutSession.userId, userId),
@@ -200,26 +204,6 @@ async function HomeWelcome() {
       .where(eq(healthProfile.userId, userId))
       .limit(1),
   ]);
-
-  const sessionDateById = new Map(sessionRows.map((s) => [s.id, s.loggedDate]));
-  const sessionIds = sessionRows.map((s) => s.id);
-
-  const setRows =
-    sessionIds.length > 0
-      ? await db
-          .select({
-            workoutSessionId: workoutSet.workoutSessionId,
-            reps: workoutSet.reps,
-            weightKg: workoutSet.weightKg,
-          })
-          .from(workoutSet)
-          .where(
-            and(
-              eq(workoutSet.userId, userId),
-              inArray(workoutSet.workoutSessionId, sessionIds)
-            )
-          )
-      : [];
 
   const calorieByDate = new Map<string, number>();
   const proteinByDate = new Map<string, number>();
@@ -241,17 +225,17 @@ async function HomeWelcome() {
   const workoutDatesSet = new Set<string>();
   let todaySets = 0;
 
-  for (const s of sessionRows) {
-    loggedDatesSet.add(s.loggedDate);
-    workoutDatesSet.add(s.loggedDate);
-  }
-
-  for (const s of setRows) {
-    const loggedDate = sessionDateById.get(s.workoutSessionId);
-    if (!loggedDate) continue;
-    const vol = s.reps * Number(s.weightKg);
-    volumeByDate.set(loggedDate, (volumeByDate.get(loggedDate) ?? 0) + vol);
-    if (loggedDate === endDate) todaySets += 1;
+  for (const row of workoutRows) {
+    loggedDatesSet.add(row.loggedDate);
+    workoutDatesSet.add(row.loggedDate);
+    if (row.setId && row.reps !== null && row.weightKg !== null) {
+      const vol = row.reps * Number(row.weightKg);
+      volumeByDate.set(
+        row.loggedDate,
+        (volumeByDate.get(row.loggedDate) ?? 0) + vol
+      );
+      if (row.loggedDate === endDate) todaySets += 1;
+    }
   }
 
   const chartData: DailyProgressPoint[] = thisWeekDates.map((iso) => {
@@ -277,7 +261,7 @@ async function HomeWelcome() {
   }
 
   const loggingStreakDays = computeLoggingStreak(loggedDatesSet, past30Dates);
-  const hasAnyHistory = foodRows.length > 0 || sessionRows.length > 0;
+  const hasAnyHistory = foodRows.length > 0 || workoutRows.length > 0;
 
   return (
     <HomeDashboard
