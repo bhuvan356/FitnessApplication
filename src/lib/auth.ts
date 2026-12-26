@@ -22,9 +22,22 @@ export const auth = betterAuth({
       maxAge: 60, // 60-second signed cookie cache eliminates redundant DB session lookups
     },
   },
+  rateLimit: {
+    enabled: true,
+    window: 60,
+    max: 30,
+    customRules: {
+      "/sign-in/email": { window: 60, max: 8 },
+      "/sign-up/email": { window: 60, max: 5 },
+      "/request-password-reset": { window: 60, max: 5 },
+      "/send-verification-email": { window: 60, max: 5 },
+      "/two-factor/*": { window: 60, max: 8 },
+    },
+  },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
+    requireEmailVerification: true,
     revokeSessionsOnPasswordReset: true,
     async sendResetPassword({ user, url }) {
       await sendPasswordResetEmail({
@@ -35,7 +48,7 @@ export const auth = betterAuth({
     },
   },
   emailVerification: {
-    sendOnSignUp: false,
+    sendOnSignUp: true,
     autoSignInAfterVerification: true,
     async sendVerificationEmail({ user, url }) {
       await sendVerificationEmail({
@@ -49,7 +62,7 @@ export const auth = betterAuth({
     admin(),
     haveIBeenPwned(),
     twoFactor({
-      issuer: "Fitness Application",
+      issuer: "Elev8 Fitness",
       otpOptions: {
         async sendOTP({ user, otp }) {
           await sendTwoFactorOtpEmail({

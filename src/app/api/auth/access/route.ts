@@ -12,13 +12,24 @@ export async function GET() {
   }
 
   const access = await getUserAccessState(authResult.session.user.id);
-  const postLoginPath = access.hasMemberAccess ? "/workout" : "/pricing";
+  const needsMfaSetup =
+    (access.isAdmin || access.isTrainer) &&
+    !authResult.session.user.twoFactorEnabled;
+  const postLoginPath = needsMfaSetup
+    ? "/profile?mfaRequired=1"
+    : access.hasMemberAccess
+    ? "/workout"
+    : "/pricing";
 
   return NextResponse.json({
     authenticated: true,
     effectiveRole: access.effectiveRole,
     isAdmin: access.isAdmin,
+    isTrainer: access.isTrainer,
     hasMemberAccess: access.hasMemberAccess,
+    emailVerified: Boolean(authResult.session.user.emailVerified),
+    twoFactorEnabled: Boolean(authResult.session.user.twoFactorEnabled),
+    needsMfaSetup,
     status: access.status,
     expiresAt: access.expiresAt?.toISOString() ?? null,
     postLoginPath,

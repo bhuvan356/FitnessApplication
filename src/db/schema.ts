@@ -8,6 +8,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -392,5 +393,127 @@ export const subscriptionAuditLog = pgTable(
       table.targetUserId,
       table.createdAt
     ),
+  ]
+).enableRLS();
+
+// ============================================================================
+// Trainer-client relationships (invite/accept + granular medical notes consent),
+// assigned workouts, scoped messaging, and bodyweight tracking.
+// All tables have RLS enabled with default-deny for direct Supabase PostgREST.
+// ============================================================================
+
+export const trainerClientStatusEnum = pgEnum("trainer_client_status", [
+  "pending",
+  "active",
+  "revoked",
+]);
+
+export const trainerClient = pgTable(
+  "trainer_client",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    trainerId: text("trainer_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: trainerClientStatusEnum("status").notNull().default("pending"),
+    // Explicit client choice (DPDPA S.6); server defaults false until client opts in
+    shareMedicalNotes: boolean("share_medical_notes").notNull().default(false),
+    shareMedicalNotesUpdatedAt: timestamp("share_medical_notes_updated_at"),
+    invitedAt: timestamp("invited_at").defaultNow().notNull(),
+    acceptedAt: timestamp("accepted_at"),
+    revokedAt: timestamp("revoked_at"),
+    revokedByUserId: text("revoked_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("trainer_client_pair_uidx").on(table.trainerId, table.clientId),
+    index("trainer_client_trainer_status_idx").on(table.trainerId, table.status),
+    index("trainer_client_client_status_idx").on(table.clientId, table.status),
+  ]
+).enableRLS();
+
+export const assignedWorkout = pgTable(
+  "assigned_workout",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    trainerId: text("trainer_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    scheduledDate: date("scheduled_date"),
+    notes: text("notes"),
+    // JSON array of { exerciseId?, exerciseName, sets, reps, targetWeightKg?, notes? }
+    exercisesJson: text("exercises_json").notNull(),
+    isCompleted: boolean("is_completed").notNull().default(false),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("assigned_workout_client_date_idx").on(
+      table.clientId,
+      table.scheduledDate
+    ),
+    index("assigned_workout_trainer_client_idx").on(
+      table.trainerId,
+      table.clientId
+    ),
+  ]
+).enableRLS();
+
+export const message = pgTable(
+  "message",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    trainerId: text("trainer_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    senderUserId: text("sender_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    readAt: timestamp("read_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("message_thread_created_idx").on(
+      table.trainerId,
+      table.clientId,
+      table.createdAt
+    ),
+  ]
+).enableRLS();
+
+export const bodyWeightLog = pgTable(
+  "body_weight_log",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    loggedDate: date("logged_date").notNull(),
+    weightKg: numeric("weight_kg", { precision: 5, scale: 2 }).notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("body_weight_log_user_date_idx").on(table.userId, table.loggedDate),
   ]
 ).enableRLS();

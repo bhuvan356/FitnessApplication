@@ -22,7 +22,7 @@ const updateUserSchema = z.object({
     .optional(),
   note: z.string().trim().max(300).optional().nullable(),
   // Role / ban admin actions
-  role: z.enum(["visitor", "member", "admin"]).optional(),
+  role: z.enum(["visitor", "member", "trainer", "admin"]).optional(),
   banned: z.boolean().optional(),
   banReason: z.string().trim().max(300).optional().nullable(),
 });

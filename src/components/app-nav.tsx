@@ -28,7 +28,7 @@ export interface NavUser {
   email: string;
   isAdmin: boolean;
   hasMemberAccess: boolean;
-  effectiveRole: "visitor" | "member" | "admin";
+  effectiveRole: "visitor" | "member" | "trainer" | "admin";
 }
 
 interface NavItem {

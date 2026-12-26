@@ -29,6 +29,13 @@
       "when": 1798172215658,
       "tag": "0003_clumsy_sharon_carter",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798258827398,
+      "tag": "0004_keen_yellow_claw",
+      "breakpoints": true
     }
   ]
 }

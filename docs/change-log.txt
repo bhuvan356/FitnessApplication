@@ -1,0 +1,76 @@
+Elev8 Fitness - Step-by-Step Change Log
+=======================================
+Format:
+[YYYY-MM-DD HH:MM] | Target (File Path / GitHub / Vercel)
+- Action: What was changed, added, or fixed
+- Reason: Why the change was made
+
+---------------------------------------
+
+[2026-12-25 18:56] | C:\Users\rajen\Downloads\FitnessApplication\docs\change-log.txt
+- Action: Created this step-by-step change log text file.
+- Reason: Track every future code edit, file change, GitHub action, and Vercel action with exact paths and descriptions.
+
+[2026-12-26 09:46] | Git (Local Branch)
+- Action: Created and switched to new local branch `dev2` from `dev` (`e5dd222`) via `git checkout -b dev2`.
+- Reason: Isolate Phase 1-5 feature & security work on `dev2` without touching `dev` or `main`.
+
+[2026-12-26 09:48] | C:\Users\rajen\Downloads\FitnessApplication\src\db\schema.ts
+- Action: Added `trainerClientStatusEnum` (`pending`, `active`, `revoked`) and 4 RLS-enabled tables: `trainer_client` (with `share_medical_notes` default `false` + `share_medical_notes_updated_at`), `assigned_workout`, `message`, and `body_weight_log` with foreign keys and indexes.
+- Reason: Foundation schema for Trainer-Client invite/accept + granular medical notes consent (T04), assigned workouts, scoped chat, and bodyweight line plots.
+
+[2026-12-26 09:48] | C:\Users\rajen\Downloads\FitnessApplication\src\lib\auth.ts
+- Action: Enabled `emailAndPassword.requireEmailVerification: true`, `emailVerification.sendOnSignUp: true`, updated `twoFactor.issuer` to `"Elev8 Fitness"`, and added Better Auth `rateLimit` rules for sign-in, sign-up, password reset, verification email, and two-factor endpoints.
+- Reason: Enforce sign-up email verification, prevent unverified account pre-hijacking, and add brute-force/flood rate limits (T01, T14).
+
+[2026-12-26 09:48] | C:\Users\rajen\Downloads\FitnessApplication\src\lib\email.ts
+- Action: Updated `DEFAULT_FROM` and email subjects (verification, password reset, 2FA OTP) from "Fitness Application" to "Elev8 Fitness".
+- Reason: Consistent brand identity on transactional auth emails via Resend.
+
+[2026-12-26 09:48] | C:\Users\rajen\Downloads\FitnessApplication\next.config.ts
+- Action: Added `headers()` returning `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Cache-Control: no-store, no-cache, must-revalidate, private` on `/api/:path*`.
+- Reason: Harden browser security headers and prevent caching of private health/diet API responses on shared devices.
+
+[2026-12-26 09:50] | C:\Users\rajen\Downloads\FitnessApplication\src\lib\subscriptions.ts
+- Action: Extended `EffectiveRole` to include `"trainer"`, added `isTrainerRoleString()`, added `isTrainer` to `UserAccessState`, granted `hasMemberAccess` to trainers, and prevented auto-expiry from downgrading `trainer` or `admin` roles.
+- Reason: Support the `trainer` role cleanly in RBAC while letting trainers keep their own workout/diet logging.
+
+[2026-12-26 09:50] | C:\Users\rajen\Downloads\FitnessApplication\src\lib\auth-guards.ts
+- Action: Added `getFreshServerSession()` using `disableCookieCache: true` (T02), updated `requireAdmin()` and `getAdminApiSession()` to use fresh DB sessions and enforce mandatory 2FA/MFA (redirect to `/profile?mfaRequired=1` or `403 MFA_REQUIRED`), added `isTrainerRole()`, `requireTrainer()`, `getTrainerApiSession()`, and `getActiveTrainerClientLink()` (T04/T05).
+- Reason: Eliminate the 60-second stale cookie cache window on privileged routes, enforce mandatory MFA for admins and trainers (T01/T07), and centralize trainer-client link verification.
+
+[2026-12-26 09:50] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\auth\access\route.ts
+- Action: Added `isTrainer`, `emailVerified`, `twoFactorEnabled`, and `needsMfaSetup` to JSON response; routes privileged users without MFA to `/profile?mfaRequired=1`.
+- Reason: Guide admins/trainers straight to MFA setup on login without locking them out.
+
+[2026-12-26 09:50] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\admin\users\[id]\route.ts
+- Action: Expanded `updateUserSchema.role` enum to `["visitor", "member", "trainer", "admin"]`.
+- Reason: Allow admins (and only admins) to assign/revoke the `trainer` role with full audit logging.
+
+[2026-12-26 09:52] | C:\Users\rajen\Downloads\FitnessApplication\src\components\account-security-card.tsx
+- Action: Created Account Security & MFA component showing email verification status (+ resend button), interactive TOTP 2FA setup/verify/disable with backup codes, mandatory MFA banner when `?mfaRequired=1`, and password reset shortcut.
+- Reason: Give users, trainers, and admins self-service MFA and verification management on `/profile`.
+
+[2026-12-26 09:52] | C:\Users\rajen\Downloads\FitnessApplication\src\app\(app)\profile\page.tsx
+- Action: Wired `AccountSecurityCard` into `/profile` and passed `searchParams.mfaRequired` plus session security flags.
+- Reason: Expose MFA and email verification controls directly on the Profile page.
+
+[2026-12-26 09:52] | C:\Users\rajen\Downloads\FitnessApplication\src\app\(auth)\signup\page.tsx
+- Action: Replaced immediate `/pricing` redirect after sign-up with a "Verify your email" confirmation card containing a Resend verification email button and Log in link.
+- Reason: Match `requireEmailVerification: true` so new users see clear next steps after signing up.
+
+[2026-12-26 09:52] | C:\Users\rajen\Downloads\FitnessApplication\src\app\(auth)\login\page.tsx
+- Action: Added detection for unverified-email login errors with an inline "Resend verification email" button.
+- Reason: Prevent unverified users from getting stuck on the login screen.
+
+[2026-12-26 09:54] | C:\Users\rajen\Downloads\FitnessApplication\src\components\admin\users-manager.tsx
+- Action: Added `trainer` role pill styling, `Verified` and `MFA` status badges, and one-click "Make Trainer" / "Revoke Trainer" button in the Admin Users table.
+- Reason: Let admins promote/demote trainers and audit verification/MFA adoption directly from `/admin/users`.
+
+[2026-12-26 09:55] | C:\Users\rajen\Downloads\FitnessApplication\src\components\app-nav.tsx & src\components\home-dashboard.tsx
+- Action: Updated `effectiveRole` prop union type in `NavUser` and `HomeDashboardProps` to include `"trainer"`.
+- Reason: Keep TypeScript types aligned with the new `EffectiveRole` union.
+
+[2026-12-26 09:55] | C:\Users\rajen\Downloads\FitnessApplication\drizzle\0004_keen_yellow_claw.sql
+- Action: Generated Drizzle SQL migration via `npx drizzle-kit generate` creating `trainer_client`, `assigned_workout`, `message`, and `body_weight_log` with `ENABLE ROW LEVEL SECURITY`.
+- Reason: Ready to apply to Supabase Postgres before testing Phase 2-4 features.

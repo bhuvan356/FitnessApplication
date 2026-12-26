@@ -2,13 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -38,8 +37,10 @@ const signupSchema = z
 type SignupValues = z.infer<typeof signupSchema>;
 
 export default function SignupPage() {
-  const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendMsg, setResendMsg] = useState<string | null>(null);
 
   const {
     register,
@@ -71,8 +72,73 @@ export default function SignupPage() {
       return;
     }
 
-    router.push("/pricing");
-    router.refresh();
+    setPendingEmail(values.email);
+  }
+
+  async function handleResend() {
+    if (!pendingEmail) return;
+    setResendBusy(true);
+    setFormError(null);
+    setResendMsg(null);
+    try {
+      const { error } = await authClient.sendVerificationEmail({
+        email: pendingEmail,
+        callbackURL: "/pricing",
+      });
+      if (error) {
+        setFormError(error.message ?? "Could not resend verification email.");
+      } else {
+        setResendMsg("A fresh verification link has been sent.");
+      }
+    } finally {
+      setResendBusy(false);
+    }
+  }
+
+  if (pendingEmail) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MailCheck className="h-5 w-5 text-primary" />
+            Verify your email
+          </CardTitle>
+          <CardDescription>
+            We sent a verification link to <strong>{pendingEmail}</strong>.
+            Click the link in your inbox to activate your account.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {formError && (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>{formError}</AlertDescription>
+            </Alert>
+          )}
+          {resendMsg && (
+            <Alert>
+              <CheckCircle2 className="h-4 w-4" />
+              <AlertDescription>{resendMsg}</AlertDescription>
+            </Alert>
+          )}
+        </CardContent>
+        <CardFooter className="flex flex-col gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            disabled={resendBusy}
+            onClick={handleResend}
+          >
+            {resendBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Resend verification email
+          </Button>
+          <Link href="/login" className={buttonVariants({ className: "w-full" })}>
+            Go to Log in
+          </Link>
+        </CardFooter>
+      </Card>
+    );
   }
 
   return (

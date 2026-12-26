@@ -38,7 +38,7 @@ export interface WeeklyComparison {
 export interface HomeDashboardProps {
   userName: string;
   hasMemberAccess: boolean;
-  effectiveRole: "visitor" | "member" | "admin";
+  effectiveRole: "visitor" | "member" | "trainer" | "admin";
   daysRemaining: number | null;
   todayCalories: number;
   calorieTarget: number | null;

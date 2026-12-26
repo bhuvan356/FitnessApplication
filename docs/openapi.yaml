@@ -1,0 +1,982 @@
+openapi: 3.0.3
+info:
+  title: Elev8 Fitness API
+  version: 1.0.0
+  description: >
+    REST API specification for Elev8 Fitness (Next.js App Router + Better Auth + Drizzle/Supabase).
+    Session-protected endpoints use HTTP-only Better Auth session cookies.
+    Member-only routes enforce active subscription expiry on every request.
+servers:
+  - url: http://localhost:3000
+    description: Local development
+  - url: /
+    description: Current host (replace with your deployed Vercel URL in Swagger Editor)
+
+tags:
+  - name: Auth
+    description: Better Auth session, sign-up, sign-in, 2FA, and access checks
+  - name: Profile
+    description: User health profile and daily macro targets
+  - name: Diet
+    description: Member-only daily meal logging
+  - name: Workouts
+    description: Member-only workout sessions and sets
+  - name: Calendar
+    description: Member-only monthly activity history
+  - name: Search
+    description: Member-only food and exercise library search
+  - name: Webhooks
+    description: Signature-verified payment provider webhooks (Razorpay & Stripe)
+  - name: Admin - Users
+    description: Admin user, membership, date override, and audit log management
+  - name: Admin - Foods
+    description: Admin food library CRUD and CSV bulk import
+  - name: Admin - Exercises
+    description: Admin exercise library CRUD and CSV bulk import
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: better-auth.session_token
+      description: HTTP-only session cookie issued by Better Auth (/api/auth/sign-in/email).
+    razorpaySignature:
+      type: apiKey
+      in: header
+      name: x-razorpay-signature
+      description: HMAC-SHA256 hex digest of the raw request body using PAYMENT_WEBHOOK_SECRET.
+    stripeSignature:
+      type: apiKey
+      in: header
+      name: stripe-signature
+      description: Stripe signature header (t=...,v1=...) verified against PAYMENT_WEBHOOK_SECRET.
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+
+    AccessState:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+        effectiveRole:
+          type: string
+          enum: [visitor, member, admin]
+        isAdmin:
+          type: boolean
+        hasMemberAccess:
+          type: boolean
+        status:
+          type: string
+          enum: [inactive, active, cancelled, expired, refunded]
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        postLoginPath:
+          type: string
+          enum: [/workout, /pricing, /login]
+
+    HealthProfileInput:
+      type: object
+      properties:
+        age:
+          type: integer
+          minimum: 10
+          maximum: 120
+          nullable: true
+        gender:
+          type: string
+          maxLength: 40
+          nullable: true
+        heightCm:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          maximum: 300
+          nullable: true
+        currentWeightKg:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          maximum: 500
+          nullable: true
+        targetWeightKg:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          maximum: 500
+          nullable: true
+        activityLevel:
+          type: string
+          maxLength: 40
+          nullable: true
+        goal:
+          type: string
+          maxLength: 60
+          nullable: true
+        dailyCalorieTarget:
+          type: integer
+          minimum: 500
+          maximum: 15000
+          nullable: true
+        dailyProteinTargetG:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          nullable: true
+        dailyCarbsTargetG:
+          type: integer
+          minimum: 0
+          maximum: 2000
+          nullable: true
+        dailyFatTargetG:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          nullable: true
+        medicalNotes:
+          type: string
+          maxLength: 2000
+          nullable: true
+
+    FoodLogInput:
+      type: object
+      required: [loggedDate, mealType, foodName, calories]
+      properties:
+        loggedDate:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          example: "2026-12-25"
+        mealType:
+          type: string
+          enum: [breakfast, lunch, dinner, snacks]
+        foodItemId:
+          type: string
+          format: uuid
+          nullable: true
+        foodName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        servings:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          default: 1
+        calories:
+          type: number
+          minimum: 0
+        proteinG:
+          type: number
+          minimum: 0
+          default: 0
+        carbsG:
+          type: number
+          minimum: 0
+          default: 0
+        fatG:
+          type: number
+          minimum: 0
+          default: 0
+        notes:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    WorkoutSetInput:
+      type: object
+      required: [loggedDate, exerciseName, reps]
+      properties:
+        loggedDate:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          example: "2026-12-25"
+        sessionTitle:
+          type: string
+          maxLength: 120
+          nullable: true
+        exerciseId:
+          type: string
+          format: uuid
+          nullable: true
+        exerciseName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        setNumber:
+          type: integer
+          minimum: 1
+        reps:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        weightKg:
+          type: number
+          minimum: 0
+          default: 0
+        rpe:
+          type: number
+          minimum: 1
+          maximum: 10
+          nullable: true
+        notes:
+          type: string
+          maxLength: 500
+          nullable: true
+
+    FoodItemInput:
+      type: object
+      required: [name, servingSize, calories]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        brand:
+          type: string
+          maxLength: 120
+          nullable: true
+        servingSize:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+        servingUnit:
+          type: string
+          minLength: 1
+          maxLength: 32
+          default: g
+        calories:
+          type: number
+          minimum: 0
+        proteinG:
+          type: number
+          minimum: 0
+          default: 0
+        carbsG:
+          type: number
+          minimum: 0
+          default: 0
+        fatG:
+          type: number
+          minimum: 0
+          default: 0
+        fiberG:
+          type: number
+          minimum: 0
+          default: 0
+        category:
+          type: string
+          maxLength: 80
+          nullable: true
+        isActive:
+          type: boolean
+          default: true
+
+    ExerciseInput:
+      type: object
+      required: [name, muscleGroup]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        muscleGroup:
+          type: string
+          minLength: 1
+          maxLength: 80
+        secondaryMuscles:
+          type: string
+          maxLength: 200
+          nullable: true
+        equipment:
+          type: string
+          maxLength: 100
+          nullable: true
+        instructions:
+          type: string
+          maxLength: 2000
+          nullable: true
+        isActive:
+          type: boolean
+          default: true
+
+    AdminUserPatchInput:
+      type: object
+      properties:
+        membershipAction:
+          type: string
+          enum: [make_member, make_visitor, edit_dates]
+        startsAt:
+          type: string
+          format: date-time
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          type: string
+          enum: [inactive, active, cancelled, expired, refunded]
+        note:
+          type: string
+          maxLength: 300
+          nullable: true
+        role:
+          type: string
+          enum: [visitor, member, admin]
+        banned:
+          type: boolean
+        banReason:
+          type: string
+          maxLength: 300
+          nullable: true
+
+    BulkImportInput:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: true
+
+    BulkImportResponse:
+      type: object
+      properties:
+        inserted:
+          type: integer
+        skipped:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              row:
+                type: integer
+              message:
+                type: string
+
+paths:
+  /api/auth/sign-up/email:
+    post:
+      tags: [Auth]
+      summary: Register a new user with email and password (Better Auth)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                callbackURL:
+                  type: string
+      responses:
+        "200":
+          description: User created and session cookie issued
+        "400":
+          description: Validation or breached-password error
+
+  /api/auth/sign-in/email:
+    post:
+      tags: [Auth]
+      summary: Sign in with email and password (Better Auth)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                callbackURL:
+                  type: string
+      responses:
+        "200":
+          description: Session cookie issued (or twoFactorRedirect indicated)
+        "401":
+          description: Invalid credentials
+
+  /api/auth/sign-out:
+    post:
+      tags: [Auth]
+      summary: Sign out current session (Better Auth)
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Session terminated
+
+  /api/auth/get-session:
+    get:
+      tags: [Auth]
+      summary: Get current Better Auth session
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Session object or null
+
+  /api/auth/access:
+    get:
+      tags: [Auth]
+      summary: Get effective role, membership status, and post-login redirect path
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Authenticated user's live access state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessState"
+        "401":
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessState"
+
+  /api/health-profile:
+    get:
+      tags: [Profile]
+      summary: Get signed-in user's health profile
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Health profile or null
+        "401":
+          description: Unauthorized
+    put:
+      tags: [Profile]
+      summary: Create or update signed-in user's health profile
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HealthProfileInput"
+      responses:
+        "200":
+          description: Saved health profile
+        "400":
+          description: Invalid profile data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+
+  /api/diet:
+    get:
+      tags: [Diet]
+      summary: List food log entries for a date (Member only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: query
+          name: date
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+          description: Date in YYYY-MM-DD format (defaults to today)
+      responses:
+        "200":
+          description: Food entries for the requested date
+        "400":
+          description: Invalid date format
+        "401":
+          description: Unauthorized
+        "403":
+          description: Active membership required
+    post:
+      tags: [Diet]
+      summary: Log a food entry (Member only)
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodLogInput"
+      responses:
+        "201":
+          description: Created food log entry
+        "400":
+          description: Validation error
+        "401":
+          description: Unauthorized
+        "403":
+          description: Active membership required
+
+  /api/diet/{id}:
+    delete:
+      tags: [Diet]
+      summary: Delete a food log entry owned by the current user (Member only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Deleted entry ID
+        "400":
+          description: Invalid UUID
+        "401":
+          description: Unauthorized
+        "403":
+          description: Active membership required
+        "404":
+          description: Entry not found
+
+  /api/workouts:
+    get:
+      tags: [Workouts]
+      summary: Get workout session and sets for a date (Member only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: query
+          name: date
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+          description: Date in YYYY-MM-DD format (defaults to today)
+      responses:
+        "200":
+          description: Workout session and sets
+        "400":
+          description: Invalid date format
+        "401":
+          description: Unauthorized
+        "403":
+          description: Active membership required
+    post:
+      tags: [Workouts]
+      summary: Log a workout set (auto-creates session for the date) (Member only)
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkoutSetInput"
+      responses:
+        "201":
+          description: Created workout set and session
+        "400":
+          description: Validation error
+        "401":
+          description: Unauthorized
+        "403":
+          description: Active membership required
+
+  /api/workouts/sets/{id}:
+    delete:
+      tags: [Workouts]
+      summary: Delete a workout set owned by the current user (Member only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Deleted set ID
+        "400":
+          description: Invalid UUID
+        "401":
+          description: Unauthorized
+        "403":
+          description: Active membership required
+        "404":
+          description: Set not found
+
+  /api/calendar:
+    get:
+      tags: [Calendar]
+      summary: Get dates with diet or workout logs for a month (Member only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: query
+          name: month
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+          description: Month in YYYY-MM format (defaults to current month)
+      responses:
+        "200":
+          description: Arrays of dietDates and workoutDates in YYYY-MM-DD
+        "400":
+          description: Invalid month format
+        "401":
+          description: Unauthorized
+        "403":
+          description: Active membership required
+
+  /api/search/foods:
+    get:
+      tags: [Search]
+      summary: Search active food items (min 2 characters, max 15 results) (Member only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema:
+            type: string
+            minLength: 2
+      responses:
+        "200":
+          description: Matching active food items
+        "401":
+          description: Unauthorized
+        "403":
+          description: Active membership required
+
+  /api/search/exercises:
+    get:
+      tags: [Search]
+      summary: Search active exercises (min 2 characters, max 15 results) (Member only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema:
+            type: string
+            minLength: 2
+      responses:
+        "200":
+          description: Matching active exercises
+        "401":
+          description: Unauthorized
+        "403":
+          description: Active membership required
+
+  /api/webhooks/payments:
+    post:
+      tags: [Webhooks]
+      summary: Signature-verified payment webhook (Razorpay / Stripe)
+      description: >
+        Verifies HMAC-SHA256 signature with timing-safe comparison, deduplicates by event_id,
+        matches user by userId/email/provider ID, extends renewals from max(current expires_at, now),
+        encrypts billing tokens server-side with AES-256-GCM, and logs every change to subscription_audit_log.
+      security:
+        - razorpaySignature: []
+        - stripeSignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Event processed, ignored, or duplicate skipped
+        "400":
+          description: Invalid JSON payload
+        "401":
+          description: Invalid or missing webhook signature
+        "422":
+          description: Could not match payment event to a registered user
+        "503":
+          description: PAYMENT_WEBHOOK_SECRET not configured
+
+  /api/admin/users:
+    get:
+      tags: [Admin - Users]
+      summary: List all users with subscription details and latest 50 audit logs (Admin only)
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Users and subscription_audit_log entries
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+
+  /api/admin/users/{id}:
+    patch:
+      tags: [Admin - Users]
+      summary: Toggle member/visitor, edit start/expiry dates, change role, or ban user (Admin only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserPatchInput"
+      responses:
+        "200":
+          description: Updated user row and created audit log entry
+        "400":
+          description: Validation error or attempted self-demotion/self-ban
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+        "404":
+          description: User not found
+
+  /api/admin/foods:
+    get:
+      tags: [Admin - Foods]
+      summary: List all food library items (Admin only)
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Food items list
+        "403":
+          description: Forbidden
+    post:
+      tags: [Admin - Foods]
+      summary: Create a food library item (Admin only)
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodItemInput"
+      responses:
+        "201":
+          description: Created food item
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden
+
+  /api/admin/foods/{id}:
+    patch:
+      tags: [Admin - Foods]
+      summary: Update a food library item (Admin only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodItemInput"
+      responses:
+        "200":
+          description: Updated food item
+        "400":
+          description: Invalid ID or payload
+        "403":
+          description: Forbidden
+        "404":
+          description: Food item not found
+    delete:
+      tags: [Admin - Foods]
+      summary: Delete a food library item (Admin only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Deleted food item ID
+        "400":
+          description: Invalid ID
+        "403":
+          description: Forbidden
+        "404":
+          description: Food item not found
+
+  /api/admin/foods/import:
+    post:
+      tags: [Admin - Foods]
+      summary: Bulk import 1-500 food items (Admin only)
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkImportInput"
+      responses:
+        "200":
+          description: Import summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkImportResponse"
+        "400":
+          description: Invalid row count
+        "403":
+          description: Forbidden
+
+  /api/admin/exercises:
+    get:
+      tags: [Admin - Exercises]
+      summary: List all exercise library items (Admin only)
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Exercises list
+        "403":
+          description: Forbidden
+    post:
+      tags: [Admin - Exercises]
+      summary: Create an exercise library item (Admin only)
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExerciseInput"
+      responses:
+        "201":
+          description: Created exercise
+        "400":
+          description: Validation error
+        "403":
+          description: Forbidden
+
+  /api/admin/exercises/{id}:
+    patch:
+      tags: [Admin - Exercises]
+      summary: Update an exercise library item (Admin only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExerciseInput"
+      responses:
+        "200":
+          description: Updated exercise
+        "400":
+          description: Invalid ID or payload
+        "403":
+          description: Forbidden
+        "404":
+          description: Exercise not found
+    delete:
+      tags: [Admin - Exercises]
+      summary: Delete an exercise library item (Admin only)
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Deleted exercise ID
+        "400":
+          description: Invalid ID
+        "403":
+          description: Forbidden
+        "404":
+          description: Exercise not found
+
+  /api/admin/exercises/import:
+    post:
+      tags: [Admin - Exercises]
+      summary: Bulk import 1-500 exercises (Admin only)
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkImportInput"
+      responses:
+        "200":
+          description: Import summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkImportResponse"
+        "400":
+          description: Invalid row count
+        "403":
+          description: Forbidden

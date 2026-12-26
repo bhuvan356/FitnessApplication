@@ -6,6 +6,7 @@ import {
   Ban,
   CalendarClock,
   CheckCircle2,
+  Dumbbell,
   History,
   Shield,
   ShieldOff,
@@ -242,16 +243,19 @@ export function UsersManager({
                 ) : (
                   users.map((u) => {
                     const isSelf = u.id === currentAdminId;
-                    const isAdmin = (u.role ?? "")
+                    const roleTokens = (u.role ?? "")
                       .split(",")
-                      .map((r) => r.trim().toLowerCase())
-                      .includes("admin");
+                      .map((r) => r.trim().toLowerCase());
+                    const isAdmin = roleTokens.includes("admin");
+                    const isTrainer = roleTokens.includes("trainer");
                     const isActiveMember =
                       (u.subStatus === "active" || u.subStatus === "cancelled") &&
                       u.subExpiresAt !== null &&
                       new Date(u.subExpiresAt).getTime() > nowMs;
                     const displayRole = isAdmin
                       ? "admin"
+                      : isTrainer
+                      ? "trainer"
                       : isActiveMember
                       ? "member"
                       : "visitor";
@@ -269,17 +273,31 @@ export function UsersManager({
                           <div className="text-xs text-muted-foreground">
                             {u.email}
                           </div>
-                          {u.banned && (
-                            <span className="mt-1 inline-flex rounded bg-[#fdecea] px-1.5 py-0.5 text-[11px] font-semibold text-[#8f1d14]">
-                              Banned
-                            </span>
-                          )}
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {u.emailVerified && (
+                              <span className="inline-flex rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                                Verified
+                              </span>
+                            )}
+                            {u.twoFactorEnabled && (
+                              <span className="inline-flex rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">
+                                MFA
+                              </span>
+                            )}
+                            {u.banned && (
+                              <span className="inline-flex rounded bg-[#fdecea] px-1.5 py-0.5 text-[10px] font-semibold text-[#8f1d14]">
+                                Banned
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3 pr-4">
                           <span
                             className={
                               displayRole === "admin"
                                 ? "inline-flex items-center rounded-full bg-[var(--brand-earth)] px-2.5 py-0.5 text-xs font-semibold text-white"
+                                : displayRole === "trainer"
+                                ? "inline-flex items-center rounded-full bg-[var(--brand-accent)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
                                 : displayRole === "member"
                                 ? "inline-flex items-center rounded-full bg-[var(--brand-primary)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
                                 : "inline-flex items-center rounded-full bg-[var(--brand-slate-soft)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
@@ -348,6 +366,32 @@ export function UsersManager({
                               <CalendarClock className="h-3.5 w-3.5" />
                               {isEditing ? "Close" : "Edit dates"}
                             </Button>
+
+                            {!isAdmin && (
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                disabled={busyId === u.id || isSelf}
+                                onClick={() =>
+                                  patchUser(
+                                    u.id,
+                                    {
+                                      role: isTrainer
+                                        ? isActiveMember
+                                          ? "member"
+                                          : "visitor"
+                                        : "trainer",
+                                    },
+                                    isTrainer
+                                      ? `Revoked trainer role for ${u.email}.`
+                                      : `Promoted ${u.email} to trainer.`
+                                  )
+                                }
+                              >
+                                <Dumbbell className="h-3.5 w-3.5" />
+                                {isTrainer ? "Revoke Trainer" : "Make Trainer"}
+                              </Button>
+                            )}
 
                             <Button
                               size="xs"

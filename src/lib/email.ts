@@ -1,6 +1,6 @@
 import { Resend } from "resend";
 
-const DEFAULT_FROM = "Fitness Application <onboarding@resend.dev>";
+const DEFAULT_FROM = "Elev8 Fitness <onboarding@resend.dev>";
 
 function getResendClient() {
   const apiKey = process.env.RESEND_API_KEY;
@@ -54,7 +54,7 @@ export async function sendPasswordResetEmail(params: {
 
   await sendEmail({
     to,
-    subject: "Reset your Fitness Application password",
+    subject: "Reset your Elev8 Fitness password",
     text: `Hi ${name || "there"},\n\nReset your password using the link below:\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
     html: `
       <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #111;">
@@ -83,7 +83,7 @@ export async function sendVerificationEmail(params: {
 
   await sendEmail({
     to,
-    subject: "Verify your Fitness Application email",
+    subject: "Verify your Elev8 Fitness email",
     text: `Hi ${name || "there"},\n\nPlease verify your email address using the link below:\n${url}\n\nIf you didn't create an account, you can safely ignore this email.`,
     html: `
       <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #111;">
@@ -112,7 +112,7 @@ export async function sendTwoFactorOtpEmail(params: {
 
   await sendEmail({
     to,
-    subject: "Your Fitness Application verification code",
+    subject: "Your Elev8 Fitness verification code",
     text: `Hi ${name || "there"},\n\nYour two-factor verification code is: ${otp}\n\nThis code expires shortly. If you didn't try to sign in, change your password right away.`,
     html: `
       <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #111;">

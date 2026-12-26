@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { subscription, subscriptionAuditLog, user } from "@/db/schema";
 
-export type EffectiveRole = "visitor" | "member" | "admin";
+export type EffectiveRole = "visitor" | "member" | "trainer" | "admin";
 export type SubscriptionStatus =
   | "inactive"
   | "active"
@@ -18,6 +18,7 @@ export interface UserAccessState {
   storedRole: string | null;
   effectiveRole: EffectiveRole;
   isAdmin: boolean;
+  isTrainer: boolean;
   hasMemberAccess: boolean;
   status: SubscriptionStatus;
   startsAt: Date | null;
@@ -55,11 +56,20 @@ export function isAdminRoleString(role: string | null | undefined): boolean {
     .includes("admin");
 }
 
+export function isTrainerRoleString(role: string | null | undefined): boolean {
+  if (!role) return false;
+  return role
+    .split(",")
+    .map((r) => r.trim().toLowerCase())
+    .includes("trainer");
+}
+
 export function normalizeDisplayRole(
   storedRole: string | null | undefined,
   hasActiveSub: boolean
 ): EffectiveRole {
   if (isAdminRoleString(storedRole)) return "admin";
+  if (isTrainerRoleString(storedRole)) return "trainer";
   if (hasActiveSub) return "member";
   return "visitor";
 }
@@ -172,6 +182,7 @@ export const getUserAccessState = cache(
 
     const storedRole = joined?.role ?? "visitor";
     const isAdmin = isAdminRoleString(storedRole);
+    const isTrainer = isTrainerRoleString(storedRole);
     const now = new Date();
 
     let status: SubscriptionStatus = subRow?.status ?? "inactive";
@@ -200,14 +211,15 @@ export const getUserAccessState = cache(
     };
 
     status = "expired";
-    const newRole = isAdmin ? storedRole : "visitor";
+    const preservePrivileged = isAdmin || isTrainer;
+    const newRole = preservePrivileged ? storedRole : "visitor";
 
     await Promise.all([
       db
         .update(subscription)
         .set({ status: "expired" })
         .where(eq(subscription.id, subRow.id)),
-      !isAdmin && storedRole !== "visitor"
+      !preservePrivileged && storedRole !== "visitor"
         ? db.update(user).set({ role: "visitor" }).where(eq(user.id, userId))
         : Promise.resolve(),
       db.insert(subscriptionAuditLog).values({
@@ -228,9 +240,11 @@ export const getUserAccessState = cache(
     ]);
   }
 
-  const hasMemberAccess = isAdmin || isWindowValid;
+  const hasMemberAccess = isAdmin || isTrainer || isWindowValid;
   const effectiveRole: EffectiveRole = isAdmin
     ? "admin"
+    : isTrainer
+    ? "trainer"
     : isWindowValid
     ? "member"
     : "visitor";
@@ -248,6 +262,7 @@ export const getUserAccessState = cache(
     storedRole,
     effectiveRole,
     isAdmin,
+    isTrainer,
     hasMemberAccess,
     status,
     startsAt,
@@ -261,7 +276,7 @@ export const getUserAccessState = cache(
 
 export interface UpdateMembershipInput {
   targetUserId: string;
-  targetRole: "visitor" | "member" | "admin";
+  targetRole: "visitor" | "member" | "trainer" | "admin";
   status: SubscriptionStatus;
   startsAt: Date | null;
   expiresAt: Date | null;
@@ -311,7 +326,9 @@ export async function updateMembershipWithAudit(input: UpdateMembershipInput) {
   }
 
   const nextRole =
-    input.preserveAdminRole && isAdminRoleString(existingUser.role)
+    input.preserveAdminRole &&
+    (isAdminRoleString(existingUser.role) ||
+      isTrainerRoleString(existingUser.role))
       ? existingUser.role!
       : input.targetRole;
 

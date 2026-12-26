@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +31,9 @@ type LoginValues = z.infer<typeof loginSchema>;
 export default function LoginPage() {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendMsg, setResendMsg] = useState<string | null>(null);
 
   const {
     register,
@@ -41,8 +44,29 @@ export default function LoginPage() {
     defaultValues: { email: "", password: "" },
   });
 
+  async function handleResendVerification() {
+    if (!unverifiedEmail) return;
+    setResendBusy(true);
+    setResendMsg(null);
+    try {
+      const { error } = await authClient.sendVerificationEmail({
+        email: unverifiedEmail,
+        callbackURL: "/pricing",
+      });
+      if (error) {
+        setFormError(error.message ?? "Could not resend verification email.");
+      } else {
+        setResendMsg(`Verification email resent to ${unverifiedEmail}.`);
+      }
+    } finally {
+      setResendBusy(false);
+    }
+  }
+
   async function onSubmit(values: LoginValues) {
     setFormError(null);
+    setUnverifiedEmail(null);
+    setResendMsg(null);
     const { data, error } = await authClient.signIn.email({
       email: values.email,
       password: values.password,
@@ -50,7 +74,14 @@ export default function LoginPage() {
     });
 
     if (error) {
-      setFormError(error.message ?? "Unable to sign in. Please try again.");
+      const msg = error.message ?? "Unable to sign in. Please try again.";
+      if (
+        error.code === "EMAIL_NOT_VERIFIED" ||
+        msg.toLowerCase().includes("verify")
+      ) {
+        setUnverifiedEmail(values.email);
+      }
+      setFormError(msg);
       return;
     }
 
@@ -88,7 +119,29 @@ export default function LoginPage() {
           {formError && (
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />
-              <AlertDescription>{formError}</AlertDescription>
+              <AlertDescription className="space-y-2">
+                <p>{formError}</p>
+                {unverifiedEmail && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={resendBusy}
+                    onClick={handleResendVerification}
+                  >
+                    {resendBusy && (
+                      <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                    )}
+                    Resend verification email
+                  </Button>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+          {resendMsg && (
+            <Alert>
+              <CheckCircle2 className="h-4 w-4" />
+              <AlertDescription>{resendMsg}</AlertDescription>
             </Alert>
           )}
 
