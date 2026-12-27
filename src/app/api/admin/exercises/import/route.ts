@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { exercise } from "@/db/schema";
 import { getAdminApiSession } from "@/lib/auth-guards";
+import { sanitizeCsvCell } from "@/lib/sanitize";
 import { exerciseSchema } from "@/lib/validators/library";
 
 const MAX_IMPORT_ROWS = 500;
@@ -36,11 +37,13 @@ export async function POST(req: NextRequest) {
 
   parsedBody.data.rows.forEach((rawRow, idx) => {
     const normalized = {
-      name: rawRow.name,
-      muscleGroup: rawRow.muscleGroup ?? rawRow.muscle_group,
-      secondaryMuscles: rawRow.secondaryMuscles ?? rawRow.secondary_muscles,
-      equipment: rawRow.equipment,
-      instructions: rawRow.instructions,
+      name: sanitizeCsvCell(rawRow.name, 200),
+      muscleGroup: sanitizeCsvCell(rawRow.muscleGroup ?? rawRow.muscle_group, 80),
+      secondaryMuscles: (rawRow.secondaryMuscles ?? rawRow.secondary_muscles)
+        ? sanitizeCsvCell(rawRow.secondaryMuscles ?? rawRow.secondary_muscles, 200)
+        : null,
+      equipment: rawRow.equipment ? sanitizeCsvCell(rawRow.equipment, 100) : null,
+      instructions: rawRow.instructions ? sanitizeCsvCell(rawRow.instructions, 2000) : null,
       isActive: true,
     };
 

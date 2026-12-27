@@ -64,19 +64,19 @@ async function AdminContent() {
           const Icon = section.icon;
           return (
             <Link key={section.href} href={section.href} className="group">
-              <Card className="h-full transition-colors group-hover:border-foreground/30">
+              <Card className="h-full transition-colors group-hover:border-[var(--brand-primary)]">
                 <CardHeader>
                   <CardTitle className="flex items-center justify-between text-lg">
                     <span className="flex items-center gap-2">
-                      <Icon className="h-4 w-4 text-muted-foreground" />
+                      <Icon className="h-4 w-4 text-[var(--brand-primary)]" />
                       {section.title}
                     </span>
-                    <span className="text-2xl font-bold">{section.total}</span>
+                    <span className="stat-num text-2xl font-bold">{section.total}</span>
                   </CardTitle>
                   <CardDescription>{section.description}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <span className="text-sm font-medium text-foreground underline-offset-4 group-hover:underline">
+                  <span className="text-sm font-semibold text-[var(--brand-link)] underline-offset-4 group-hover:underline">
                     Manage {section.title}
                   </span>
                 </CardContent>

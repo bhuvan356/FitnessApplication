@@ -3,29 +3,35 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:bg-[#cfd6de] disabled:text-[#333b44] disabled:border-[#b7c0ca] disabled:opacity-100 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:bg-[#d7e6f2] disabled:text-[#334452] disabled:border-[#b3cfe3] disabled:opacity-100 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        // 30% Primary (#5C8DC5) with #111111 text (WCAG AA)
+        // 30% Primary (#517891) with #FFFFFF text (WCAG AA)
         default:
-          "bg-[var(--brand-primary)] text-[#111111] hover:bg-[var(--brand-primary-hover)]",
-        // 10% Dopamine Coral (#FF6F59) with #111111 text (WCAG AA) for upgrades, streaks, achievements
+          "bg-[var(--brand-primary)] text-white hover:bg-[var(--brand-primary-hover)]",
+        // Hero primary button on #517891 surface: white with #111111 text (WCAG AA)
+        hero:
+          "bg-white text-[#111111] hover:bg-[var(--brand-surface)] focus-visible:ring-white/70 shadow-xs",
+        // Coral (#FF6F59) with #111111 text (WCAG AA) — ONLY for upgrade CTAs
         coral:
           "bg-[var(--brand-coral)] text-[#111111] hover:bg-[var(--brand-coral-hover)] shadow-xs",
-        // 10% Warm Sand (#AD9E90) with #111111 text (WCAG AA)
+        // 10% Secondary (#77B1D4) with #111111 text (WCAG AA)
         secondary:
-          "bg-[var(--brand-sand)] text-[#111111] hover:bg-[var(--brand-sand-hover)] aria-expanded:bg-[var(--brand-sand)] aria-expanded:text-[#111111]",
-        // 10% Earth (#736F60) with #FFFFFF text (WCAG AA)
+          "bg-[var(--brand-secondary)] text-[#111111] hover:bg-[var(--brand-secondary-hover)] aria-expanded:bg-[var(--brand-secondary)] aria-expanded:text-[#111111]",
+        // Highlight (#57B9FF) with #111111 text (WCAG AA)
+        highlight:
+          "bg-[var(--brand-highlight)] text-[#111111] hover:bg-[var(--brand-highlight-hover)]",
+        // Compatibility alias mapped to primary (#517891) with #FFFFFF text (WCAG AA)
         earth:
-          "bg-[var(--brand-earth)] text-[#ffffff] hover:bg-[var(--brand-earth-hover)]",
-        // Slate mist (#909EAE) with #111111 text (WCAG AA)
+          "bg-[var(--brand-primary)] text-white hover:bg-[var(--brand-primary-hover)]",
+        // Compatibility alias mapped to secondary light (#90D5FF) with #111111 text (WCAG AA)
         slate:
-          "bg-[var(--brand-slate)] text-[#111111] hover:bg-[#7f8fa1]",
+          "bg-[var(--brand-secondary-light)] text-[#111111] hover:bg-[var(--brand-secondary-light-hover)]",
         outline:
-          "border-[var(--brand-sand)] bg-card text-[#111111] hover:bg-[#e9eef3] hover:text-[#111111] aria-expanded:bg-[#e9eef3] aria-expanded:text-[#111111]",
+          "border-[var(--brand-secondary)] bg-card text-[#111111] hover:bg-[var(--brand-surface)] hover:text-[#111111] aria-expanded:bg-[var(--brand-surface)] aria-expanded:text-[#111111]",
         ghost:
-          "text-[#111111] hover:bg-[#e4ebf3] hover:text-[#111111] aria-expanded:bg-[#e4ebf3] aria-expanded:text-[#111111]",
+          "text-[#111111] hover:bg-[var(--accent)] hover:text-[#111111] aria-expanded:bg-[var(--accent)] aria-expanded:text-[#111111]",
         destructive:
           "border border-[#c0392b]/30 bg-[#fdecea] text-[#8f1d14] hover:bg-[#f9d6d2] focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
         link: "text-[var(--brand-link)] underline-offset-4 hover:underline",

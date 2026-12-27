@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { foodLog, workoutSession } from "@/db/schema";
+import { bodyWeightLog, foodLog, workoutSession } from "@/db/schema";
 import { requireMember } from "@/lib/auth-guards";
 import { CalendarHistory } from "@/components/calendar-history";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,7 +16,7 @@ async function CalendarContent() {
   const startDate = `${monthKey}-01`;
   const endDate = `${monthKey}-${String(lastDay).padStart(2, "0")}`;
 
-  const [foodRows, workoutRows] = await Promise.all([
+  const [foodRows, workoutRows, weightRows] = await Promise.all([
     db
       .select({ loggedDate: foodLog.loggedDate })
       .from(foodLog)
@@ -37,19 +37,35 @@ async function CalendarContent() {
           lte(workoutSession.loggedDate, endDate)
         )
       ),
+    db
+      .select({ loggedDate: bodyWeightLog.loggedDate })
+      .from(bodyWeightLog)
+      .where(
+        and(
+          eq(bodyWeightLog.userId, session.user.id),
+          gte(bodyWeightLog.loggedDate, startDate),
+          lte(bodyWeightLog.loggedDate, endDate)
+        )
+      ),
   ]);
 
   const dietDates = Array.from(new Set(foodRows.map((r) => r.loggedDate))).sort();
   const workoutDates = Array.from(
     new Set(workoutRows.map((r) => r.loggedDate))
   ).sort();
+  const weightDates = Array.from(
+    new Set(weightRows.map((r) => r.loggedDate))
+  ).sort();
 
   return (
     <div className="content-handoff space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Calendar</h1>
-        <p className="mt-1 text-muted-foreground">
-          Review your workout and diet logs across past dates.
+        <h1 className="font-heading text-3xl font-bold tracking-tight">
+          Calendar
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Review your workouts, nutrition, and weigh-ins across every day of the
+          month.
         </p>
       </div>
 
@@ -57,6 +73,7 @@ async function CalendarContent() {
         initialMonth={monthKey}
         initialDietDates={dietDates}
         initialWorkoutDates={workoutDates}
+        initialWeightDates={weightDates}
       />
     </div>
   );

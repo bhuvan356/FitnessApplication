@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { foodLog, workoutSession } from "@/db/schema";
+import { bodyWeightLog, foodLog, workoutSession } from "@/db/schema";
 import { getMemberApiSession } from "@/lib/auth-guards";
 import { monthStringSchema } from "@/lib/validators/tracking";
 
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   const endDate = `${parsed.data}-${String(lastDay).padStart(2, "0")}`;
   const userId = authResult.session.user.id;
 
-  const [foodRows, workoutRows] = await Promise.all([
+  const [foodRows, workoutRows, weightRows] = await Promise.all([
     db
       .select({ loggedDate: foodLog.loggedDate })
       .from(foodLog)
@@ -54,16 +54,30 @@ export async function GET(req: NextRequest) {
           lte(workoutSession.loggedDate, endDate)
         )
       ),
+    db
+      .select({ loggedDate: bodyWeightLog.loggedDate })
+      .from(bodyWeightLog)
+      .where(
+        and(
+          eq(bodyWeightLog.userId, userId),
+          gte(bodyWeightLog.loggedDate, startDate),
+          lte(bodyWeightLog.loggedDate, endDate)
+        )
+      ),
   ]);
 
   const dietDates = Array.from(new Set(foodRows.map((r) => r.loggedDate))).sort();
   const workoutDates = Array.from(
     new Set(workoutRows.map((r) => r.loggedDate))
   ).sort();
+  const weightDates = Array.from(
+    new Set(weightRows.map((r) => r.loggedDate))
+  ).sort();
 
   return NextResponse.json({
     month: parsed.data,
     dietDates,
     workoutDates,
+    weightDates,
   });
 }

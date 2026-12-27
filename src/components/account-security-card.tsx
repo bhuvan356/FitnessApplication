@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   MailCheck,
@@ -43,6 +45,7 @@ export function AccountSecurityCard({
     initialTwoFactorEnabled
   );
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [totpUri, setTotpUri] = useState<string | null>(null);
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [verifyCode, setVerifyCode] = useState("");
@@ -96,8 +99,16 @@ export function AccountSecurityCard({
         password,
       });
       if (error || !data) {
+        console.error("[2FA enable error]", error);
+        const detail =
+          error?.message ||
+          error?.code ||
+          error?.statusText ||
+          (error?.status ? `HTTP ${error.status}` : null);
         setErrorMsg(
-          error?.message ?? "Unable to start two-factor setup. Check your password."
+          detail
+            ? `Unable to start two-factor setup: ${detail}`
+            : "Unable to start two-factor setup. Check the server terminal for details."
         );
         return;
       }
@@ -288,15 +299,32 @@ export function AccountSecurityCard({
           {step === "enabling" && (
             <form onSubmit={handleStartEnable} className="space-y-3 border-t pt-3">
               <div className="space-y-1.5">
-                <Label htmlFor="mfa-enable-password">Confirm your password</Label>
-                <Input
-                  id="mfa-enable-password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter current password"
-                />
+                <Label htmlFor="mfa-enable-password">
+                  Confirm password for <span className="font-mono text-xs">{email}</span>
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="mfa-enable-password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="off"
+                    className="pr-10"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter current password"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute inset-y-0 right-2 flex items-center text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
               </div>
               <div className="flex gap-2">
                 <Button type="submit" size="sm" disabled={busy}>
@@ -381,15 +409,32 @@ export function AccountSecurityCard({
                 </p>
               )}
               <div className="space-y-1.5">
-                <Label htmlFor="mfa-disable-password">Confirm your password</Label>
-                <Input
-                  id="mfa-disable-password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter current password"
-                />
+                <Label htmlFor="mfa-disable-password">
+                  Confirm password for <span className="font-mono text-xs">{email}</span>
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="mfa-disable-password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="off"
+                    className="pr-10"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter current password"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute inset-y-0 right-2 flex items-center text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
               </div>
               <div className="flex gap-2">
                 <Button

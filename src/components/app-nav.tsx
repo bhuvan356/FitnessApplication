@@ -16,6 +16,7 @@ import {
   Sparkles,
   Tag,
   User as UserIcon,
+  Users,
   Utensils,
   X,
 } from "lucide-react";
@@ -27,6 +28,7 @@ export interface NavUser {
   name: string;
   email: string;
   isAdmin: boolean;
+  isTrainer?: boolean;
   hasMemberAccess: boolean;
   effectiveRole: "visitor" | "member" | "trainer" | "admin";
 }
@@ -63,9 +65,13 @@ export function AppNav({ user }: { user: NavUser | null }) {
     ready: false,
   });
 
-  const items: NavItem[] = user?.isAdmin
-    ? [...NAV_ITEMS, { href: "/admin", label: "Admin", icon: Shield }]
-    : NAV_ITEMS;
+  const items: NavItem[] = [
+    ...NAV_ITEMS,
+    ...(user?.isTrainer || user?.isAdmin
+      ? [{ href: "/trainer", label: "Trainer", icon: Users }]
+      : []),
+    ...(user?.isAdmin ? [{ href: "/admin", label: "Admin", icon: Shield }] : []),
+  ];
 
   const activeHref =
     items.find((item) =>
@@ -122,13 +128,13 @@ export function AppNav({ user }: { user: NavUser | null }) {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--brand-sand)]/60 bg-card/95 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-[var(--brand-secondary)]/60 bg-card/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
         <Link
           href="/"
           className="flex shrink-0 items-center gap-2.5 text-foreground"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--brand-primary)] text-[#111111]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--brand-primary)] text-white">
             <Dumbbell className="h-4 w-4" />
           </span>
           <span className="font-heading text-lg font-bold tracking-tight">
@@ -174,11 +180,12 @@ export function AppNav({ user }: { user: NavUser | null }) {
                     ? `${item.label} is members-only — click to upgrade`
                     : item.label
                 }
+                aria-current={active ? "page" : undefined}
                 className={cn(
                   "relative z-10 flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
                   active
-                    ? "text-[#111111] font-semibold"
-                    : "text-[#38414a] hover:text-[#111111]"
+                    ? "text-white font-semibold"
+                    : "text-[#2d3e4c] hover:text-[#111111]"
                 )}
               >
                 <Icon className="h-4 w-4" />
@@ -227,7 +234,7 @@ export function AppNav({ user }: { user: NavUser | null }) {
                 {accountOpen && (
                   <div
                     role="menu"
-                    className="menu-origin-grow origin-top-right absolute right-0 mt-2 w-60 rounded-xl border border-[var(--brand-sand)] bg-card p-2 shadow-lg"
+                    className="menu-origin-grow origin-top-right absolute right-0 mt-2 w-60 rounded-xl border border-[var(--brand-secondary)] bg-card p-2 shadow-lg"
                   >
                     <div className="border-b border-border px-2.5 py-2">
                       <p className="truncate text-sm font-semibold text-foreground">
@@ -240,10 +247,12 @@ export function AppNav({ user }: { user: NavUser | null }) {
                         className={cn(
                           "mt-1.5 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize",
                           user.effectiveRole === "admin"
-                            ? "bg-[var(--brand-earth)] text-white"
+                            ? "bg-[var(--brand-primary)] text-white"
+                            : user.effectiveRole === "trainer"
+                            ? "bg-[var(--brand-highlight)] text-[#111111]"
                             : user.effectiveRole === "member"
-                            ? "bg-[var(--brand-primary)] text-[#111111]"
-                            : "bg-[var(--brand-coral)] text-[#111111]"
+                            ? "bg-[var(--brand-secondary)] text-[#111111]"
+                            : "bg-[var(--brand-secondary-light)] text-[#111111]"
                         )}
                       >
                         {user.effectiveRole}
@@ -303,7 +312,7 @@ export function AppNav({ user }: { user: NavUser | null }) {
                 </Button>
               </Link>
               <Link href="/signup">
-                <Button variant="coral" size="sm">
+                <Button variant="default" size="sm">
                   Sign up
                 </Button>
               </Link>
@@ -330,7 +339,7 @@ export function AppNav({ user }: { user: NavUser | null }) {
 
       {/* Origin-scaled mobile dropdown */}
       {mobileOpen && (
-        <div className="menu-origin-grow origin-top-right border-t border-[var(--brand-sand)]/60 bg-card px-4 py-3 shadow-md md:hidden">
+        <div className="menu-origin-grow origin-top-right border-t border-[var(--brand-secondary)]/60 bg-card px-4 py-3 shadow-md md:hidden">
           <nav className="flex flex-col gap-1">
             {items.map((item) => {
               const Icon = item.icon;
@@ -344,11 +353,12 @@ export function AppNav({ user }: { user: NavUser | null }) {
                 <Link
                   key={item.href}
                   href={targetHref}
+                  aria-current={active ? "page" : undefined}
                   onClick={() => setMobileOpen(false)}
                   className={cn(
                     "flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium",
                     active
-                      ? "bg-[var(--brand-primary)] font-semibold text-[#111111]"
+                      ? "bg-[var(--brand-primary)] font-semibold text-white"
                       : "text-foreground hover:bg-[var(--brand-surface)]"
                   )}
                 >
@@ -411,7 +421,7 @@ export function AppNav({ user }: { user: NavUser | null }) {
                   className="flex-1"
                   onClick={() => setMobileOpen(false)}
                 >
-                  <Button variant="coral" size="sm" className="w-full">
+                  <Button variant="default" size="sm" className="w-full">
                     Sign up
                   </Button>
                 </Link>

@@ -295,21 +295,21 @@ export function UsersManager({
                           <span
                             className={
                               displayRole === "admin"
-                                ? "inline-flex items-center rounded-full bg-[var(--brand-earth)] px-2.5 py-0.5 text-xs font-semibold text-white"
+                                ? "inline-flex items-center rounded-full bg-[var(--brand-primary)] px-2.5 py-0.5 text-xs font-semibold text-white"
                                 : displayRole === "trainer"
-                                ? "inline-flex items-center rounded-full bg-[var(--brand-accent)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
+                                ? "inline-flex items-center rounded-full bg-[var(--brand-highlight)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
                                 : displayRole === "member"
-                                ? "inline-flex items-center rounded-full bg-[var(--brand-primary)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
-                                : "inline-flex items-center rounded-full bg-[var(--brand-slate-soft)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
+                                ? "inline-flex items-center rounded-full bg-[var(--brand-secondary)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
+                                : "inline-flex items-center rounded-full bg-[var(--brand-secondary-light)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
                             }
                           >
                             {displayRole}
                           </span>
                         </td>
-                        <td className="py-3 pr-4 whitespace-nowrap text-muted-foreground">
+                        <td className="stat-num py-3 pr-4 whitespace-nowrap text-muted-foreground">
                           {formatDateShort(u.subStartsAt)}
                         </td>
-                        <td className="py-3 pr-4 whitespace-nowrap text-muted-foreground">
+                        <td className="stat-num py-3 pr-4 whitespace-nowrap text-muted-foreground">
                           {formatDateShort(u.subExpiresAt)}
                         </td>
                         <td className="py-3 pr-4">

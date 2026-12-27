@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { sanitizeInputLive } from "@/lib/sanitize";
 import { AlertCircle, CheckCircle2, Save } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SaveProgressButton } from "@/components/ui/save-progress-button";
@@ -258,7 +259,12 @@ export function HealthProfileForm({
               rows={3}
               value={form.medicalNotes}
               onChange={(e) =>
-                setForm({ ...form, medicalNotes: e.target.value })
+                setForm({
+                  ...form,
+                  medicalNotes: sanitizeInputLive(e.target.value, {
+                    multiline: true,
+                  }),
+                })
               }
               placeholder="Optional allergies, injuries, or notes..."
               className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"

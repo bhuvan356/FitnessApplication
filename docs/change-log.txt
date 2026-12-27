@@ -74,3 +74,171 @@ Format:
 [2026-12-26 09:55] | C:\Users\rajen\Downloads\FitnessApplication\drizzle\0004_keen_yellow_claw.sql
 - Action: Generated Drizzle SQL migration via `npx drizzle-kit generate` creating `trainer_client`, `assigned_workout`, `message`, and `body_weight_log` with `ENABLE ROW LEVEL SECURITY`.
 - Reason: Ready to apply to Supabase Postgres before testing Phase 2-4 features.
+
+[2026-12-26 10:39] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\trainer\clients\route.ts
+- Action: Created `GET /api/trainer/clients` protected by `getTrainerApiSession()` returning active/pending client links and searchable eligible non-admin/non-trainer candidates (excluding medicalNotes).
+- Reason: Power the Trainer Dashboard roster and client invitation search.
+
+[2026-12-26 10:39] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\trainer\clients\invite\route.ts
+- Action: Created `POST /api/trainer/clients/invite` creating a `pending` `trainer_client` invite (with `shareMedicalNotes: false`) and logging `trainer_invite_client` in `subscription_audit_log`.
+- Reason: Enforce T04 consent-first onboarding—trainers choose/invite clients, and client health data unlocks only after explicit client acceptance.
+
+[2026-12-26 10:39] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\trainer\clients\[clientId]\route.ts
+- Action: Created `GET` and `PATCH` endpoints protected by `getTrainerApiSession()` + `getActiveTrainerClientLink()`. Returns client profile (stripping `medicalNotes` server-side unless `shareMedicalNotes === true`), workouts, grouped diet logs, assigned workouts, and 7/14/30/90-day bodyweight + workout volume series; supports `revoke` with audit logging.
+- Reason: Enforce T03/T05 active link verification and granular medical notes consent on every trainer request.
+
+[2026-12-26 10:39] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\trainer\clients\[clientId]\workouts\route.ts
+- Action: Created `POST` and `DELETE` endpoints for trainers to assign structured workouts (`assigned_workout`) to active clients and remove assigned plans.
+- Reason: Let trainers prescribe workouts that appear directly on each client's `/workout` page.
+
+[2026-12-26 10:39] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\client\trainer\route.ts
+- Action: Created `GET` and `PATCH` endpoints for clients to view pending/active trainer links, accept invites with an explicit required Yes/No `shareMedicalNotes` boolean, decline/disconnect, and toggle `shareMedicalNotes` anytime (all logged to `subscription_audit_log`).
+- Reason: Satisfy DPDPA S.6 granular, withdrawable consent without allowing clients to browse or pick trainers.
+
+[2026-12-26 10:39] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\workouts\assigned\[id]\route.ts
+- Action: Created `PATCH` endpoint protected by `getMemberApiSession()` + client ownership check to toggle `isCompleted` on assigned workouts.
+- Reason: Let clients check off trainer-assigned workouts on `/workout`.
+
+[2026-12-26 10:42] | C:\Users\rajen\Downloads\FitnessApplication\src\components\trainer\trainer-dashboard.tsx & src\app\(app)\trainer\page.tsx
+- Action: Built the server-gated `/trainer` page and interactive Trainer Dashboard with Active/Pending client list, Invite Client search, quick links to trainer's own `/workout` & `/diet`, client bodyweight & workout volume line plots (7/14/30/90d), Workouts/Diets/Assigned Plans tabs, medical notes consent display, and Assign Workout builder.
+- Reason: Deliver full Phase 2 Trainer Portal while preserving trainers' own personal logging.
+
+[2026-12-26 10:42] | C:\Users\rajen\Downloads\FitnessApplication\src\components\client-trainer-card.tsx & src\app\(app)\profile\page.tsx
+- Action: Created `ClientTrainerCard` with unselected Yes/No radio choice for medical notes on invite acceptance, anytime Yes/No toggle, and Disconnect button; mounted on `/profile`.
+- Reason: Give clients transparent control over trainer invitations and medical notes visibility.
+
+[2026-12-26 10:42] | C:\Users\rajen\Downloads\FitnessApplication\src\components\assigned-workouts-panel.tsx & src\app\(app)\workout\page.tsx
+- Action: Created `AssignedWorkoutsPanel` and mounted it above `WorkoutTracker` on `/workout` so clients can view and complete trainer-assigned workouts alongside existing logging.
+- Reason: Deliver client access to trainer-assigned workouts without changing existing workout/diet logging.
+
+[2026-12-26 10:43] | C:\Users\rajen\Downloads\FitnessApplication\src\components\app-header.tsx, src\components\app-nav.tsx & src\app\api\auth\access\route.ts
+- Action: Passed `isTrainer` to `AppNav`, added the `Trainer` navigation tab for trainers and admins, and updated post-login redirect to route MFA-enabled trainers to `/trainer`.
+- Reason: Expose the Trainer Dashboard seamlessly in navigation and login routing.
+
+[2026-12-26 10:58] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\messages\threads\route.ts
+- Action: Created `GET /api/messages/threads` using `getFreshServerSession()` to return active trainer-client conversation threads with partner info, last message preview, and unread counts.
+- Reason: Scope chat strictly to active, client-accepted trainer-client relationships (T03, T04, T05).
+
+[2026-12-26 10:58] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\messages\route.ts
+- Action: Created `GET` and `POST /api/messages` with fresh session checks, participant + `getActiveTrainerClientLink()` authorization, automatic read-receipt marking, Zod sanitization (1-1000 chars, strips control characters), and per-user rate limiting (20 messages / 60s).
+- Reason: Deliver bidirectional client-trainer messaging with IDOR, XSS, and flooding protections (T03, T05, T11, T14).
+
+[2026-12-26 10:58] | C:\Users\rajen\Downloads\FitnessApplication\src\components\chat-widget.tsx & src\app\(app)\layout.tsx
+- Action: Built the floating bottom-right `ChatWidget` with unread badge, multi-client thread switcher for trainers, auto-selected trainer chat for clients, plain-text React rendering (XSS-safe), and periodic polling; mounted globally in `AppLayout`.
+- Reason: Let clients message their assigned trainer (and trainers message their active clients) from any page in the app.
+
+[2026-12-26 11:12] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\bodyweight\route.ts
+- Action: Created `GET` and `POST /api/bodyweight` gated by `getMemberApiSession()` to read and upsert daily `body_weight_log` entries, syncing `health_profile.currentWeightKg` when logging today's weight.
+- Reason: Power the Home Dashboard bodyweight trend line plot and inline weight logger (Phase 4).
+
+[2026-12-26 11:12] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\workouts\previous\route.ts & src\app\api\workouts\route.ts
+- Action: Created `GET /api/workouts/previous` (returns last weight/reps and all-time best weight/volume before a date for an exercise) and updated `POST /api/workouts` to detect Personal Records (PRs) vs prior dates and return `isPR` + `prReason`.
+- Reason: Automate previous-set recall and PR detection on the Workout Tracker (Phase 4).
+
+[2026-12-26 11:12] | C:\Users\rajen\Downloads\FitnessApplication\src\components\workout-tracker.tsx
+- Action: Added debounced previous-record banner (last logged weight × reps + all-time best) on exercise selection, PR celebration banner on new records, and `Medal` PR badge on qualifying sets.
+- Reason: Surface automatic Workout Records and PR medals directly while logging sets (Phase 4).
+
+[2026-12-26 11:12] | C:\Users\rajen\Downloads\FitnessApplication\src\components\dashboard-charts.tsx
+- Action: Upgraded Home Dashboard charts to `LineChart` plots with 7d/14d/30d/90d range pills, Bodyweight trend plot + inline weight logger, and clickable Workout Volume plot opening a Workout Record List + 4-slide Interactive Carousel (Heaviest Lift, Greatest Volume, PR Medal / Overall Weight, and Real-World Weight Comparison anchored at 25,000 kg = Fighter Jet).
+- Reason: Deliver Phase 4 interactive analytics, bodyweight/volume trends, and milestone gamification.
+
+[2026-12-26 11:12] | C:\Users\rajen\Downloads\FitnessApplication\src\components\home-dashboard.tsx & src\app\(app)\page.tsx
+- Action: Expanded Home server query to 90 days (adding carbs, fat, bodyweight logs, and chronological per-day `WorkoutDayRecord` + PR computation), added color-adaptive Calorie/Protein/Carbs/Fat progress bars (shifting from `#5C8DC5` to `#FF6F59` coral at/over 100% of daily limit), and wired `DashboardCharts` props.
+- Reason: Complete Phase 4 Home Dashboard analytics and adaptive macro limit indicators.
+
+[2026-12-26 11:29] | C:\Users\rajen\Downloads\FitnessApplication\src\components\account-security-card.tsx
+- Action: Changed MFA enable/disable password inputs from `autoComplete="current-password"` to `autoComplete="off"`, added an Eye/EyeOff show-password toggle, and displayed the active session's email in the prompt label.
+- Reason: Prevent browser password-manager autofill from silently submitting another localhost test account's password during MFA setup.
+
+[2026-12-26 11:39] | C:\Users\rajen\Downloads\FitnessApplication\src\components\account-security-card.tsx
+- Action: Updated `handleStartEnable` error handling to display `error.message || error.code || error.statusText || HTTP status` and log the full error object instead of falling back to "Check your password."
+- Reason: Stop masking server/database/rate-limit errors as password errors during 2FA setup.
+
+[2026-12-26 12:09] | C:\Users\rajen\Downloads\FitnessApplication\src\lib\email.ts
+- Action: Added a `NODE_ENV !== "production"` fallback when Resend returns an error (such as the `onboarding@resend.dev` sandbox restriction on non-owner test emails) to log the verification/reset email text and link to the local server terminal instead of throwing 500; production still throws unchanged.
+- Reason: Allow local multi-account email verification and password reset testing without requiring a verified custom domain in Resend.
+
+[2026-12-26 12:31] | C:\Users\rajen\Downloads\FitnessApplication\src\db\index.ts & src\app\(app)\page.tsx
+- Action: Increased `postgres.js` pool `max` from 5 to 10 and `connect_timeout` from 10s to 20s, and ran `getUserAccessState(userId)` before the 4-query `Promise.all` in `HomeWelcome`.
+- Reason: Prevent DB connection pool exhaustion / timeout errors when loading `/` alongside background chat polling over `eu-west-1` latency.
+
+[2026-12-26 13:04] | C:\Users\rajen\Downloads\FitnessApplication\src\db\schema.ts & drizzle\0005_small_molly_hayes.sql
+- Action: Added RLS-enabled `assigned_diet` table (`items_json`, `is_completed`, `logged_food_ids_json`) and `logged_session_id` column on `assigned_workout`; generated migration `drizzle/0005_small_molly_hayes.sql`.
+- Reason: Support trainer-assigned diet plans and idempotent auto-logging of completed assigned workouts & diets (Phase 4.1).
+
+[2026-12-26 13:04] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\workouts\route.ts, src\app\(app)\page.tsx & src\components\dashboard-charts.tsx
+- Action: Updated PR detection strictly to highest single-rep weight lifted per exercise, rendered a full list of PRs when multiple exercises hit a PR on the same day, and renamed the Fighter Jet slide from Milestone / Real-World Weight Comparison to "Wonders".
+- Reason: Align Workout Records PR definition and Wonders presentation with Phase 4.1 requirements.
+
+[2026-12-26 13:04] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\trainer\clients\route.ts, src\app\(app)\trainer\page.tsx & src\components\trainer\trainer-dashboard.tsx
+- Action: Removed pre-listed user directory from `/trainer` and `GET /api/trainer/clients`; restricted invite search to name-only queries (`>= 2` characters) without exposing unlinked user emails.
+- Reason: Prevent trainers from browsing/enumerating all visitors and members (Phase 4.1 privacy fix).
+
+[2026-12-26 13:04] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\trainer\clients\[clientId]\diets\route.ts, src\app\api\trainer\clients\[clientId]\route.ts, src\app\api\diets\assigned\[id]\route.ts, src\app\api\workouts\assigned\[id]\route.ts, src\components\assigned-diets-panel.tsx, src\components\assigned-workouts-panel.tsx & src\app\(app)\diet\page.tsx
+- Action: Built Trainer Assign Diet API (`POST/DELETE`) and UI inside `TrainerDashboard`, mounted `AssignedDietsPanel` on `/diet`, and updated both `PATCH /api/workouts/assigned/[id]` and `PATCH /api/diets/assigned/[id]` to automatically insert/remove corresponding `workout_session`/`workout_set` and `food_log` entries when marked completed/uncompleted so client logs and Trainer Dashboard update in sync.
+- Reason: Complete Phase 4.1 trainer diet assignment and completion-to-log auto-sync.
+
+[2026-12-26 16:58] | C:\Users\rajen\Downloads\FitnessApplication\src\lib\sanitize.ts
+- Action: Created shared text and CSV sanitization utility (`sanitizeInputLive`, `sanitizeText`, `sanitizeCsvCell`, `formatSafeCsvCell`, `sanitizedRequiredString`, `sanitizedOptionalString`) stripping HTML tags/control characters/script payloads and neutralizing CSV formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`).
+- Reason: Centralize client-side, server-side, and T10 CSV formula sanitization (Phase 5).
+
+[2026-12-26 16:58] | C:\Users\rajen\Downloads\FitnessApplication\src\components\ui\input.tsx, src\components\chat-widget.tsx & src\components\health-profile-form.tsx
+- Action: Wired `sanitizeInputLive` into the shared `Input` component (for all `text`, `search`, and default inputs) and into both `<textarea>` elements (`ChatWidget` and `HealthProfileForm`).
+- Reason: Enforce client-side live text sanitization across every text box in the app (Phase 5).
+
+[2026-12-26 16:58] | C:\Users\rajen\Downloads\FitnessApplication\src\lib\validators\tracking.ts, src\lib\validators\library.ts, src\app\api\messages\route.ts, src\app\api\trainer\clients\[clientId]\workouts\route.ts, src\app\api\trainer\clients\[clientId]\diets\route.ts & src\app\api\bodyweight\route.ts
+- Action: Wired server-side `sanitizedRequiredString` / `sanitizedOptionalString` / `sanitizeText` validation across all tracking, library, messaging, trainer assignment, and bodyweight API routes.
+- Reason: Enforce defense-in-depth server-side text sanitization on every user text input (Phase 5).
+
+[2026-12-26 16:58] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\admin\foods\import\route.ts & src\app\api\admin\exercises\import\route.ts
+- Action: Applied `sanitizeCsvCell` to all imported CSV text cells before database insertion.
+- Reason: Mitigate CSV formula injection (DPDPA Threat Model T10) in Phase 5.
+
+[2026-12-26 16:58] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\calendar\route.ts, src\app\(app)\calendar\page.tsx & src\components\calendar-history.tsx
+- Action: Redesigned `/calendar` with monthly KPI pills, weigh-in markers on calendar cells, a "Today" jump button, selected-day KPI strip, and grouped workout sets breakdown.
+- Reason: Deliver Phase 5 Calendar UI redesign and richer historical inspection.
+
+[2026-12-26 16:58] | C:\Users\rajen\Downloads\FitnessApplication\src\app\api\custom\foods\route.ts, src\app\api\custom\exercises\route.ts, src\components\diet-tracker.tsx & src\components\workout-tracker.tsx
+- Action: Added reusable custom food (`POST /api/custom/foods`) and custom exercise (`POST /api/custom/exercises`) API endpoints and inline quick-add + save-on-click controls inside `DietTracker` and `WorkoutTracker` (with `Button` imports fixed).
+- Reason: Allow users to quickly create and reuse custom foods and exercises directly from `/diet` and `/workout` (Phase 5).
+
+[2026-12-26 16:58] | Verification (Phase 5)
+- Action: Ran `npx tsc --noEmit` and `npm run lint` on `dev2` — 0 TypeScript errors, 0 ESLint errors (1 pre-existing warning in `src/lib/auth-client.ts`).
+- Reason: Verify Phase 5 compiles and passes lint cleanly before local testing.
+
+[2026-12-26 17:58] | C:\Users\rajen\Downloads\FitnessApplication\src\db\schema.ts & drizzle\0006_gray_preak.sql
+- Action: Added nullable `actual_exercises_json` to `assigned_workout` and nullable `actual_items_json` to `assigned_diet`; generated migration `drizzle/0006_gray_preak.sql`.
+- Reason: Store client-logged actual workout and diet values separately from trainer-assigned targets (Phase 5.1).
+
+[2026-12-26 17:58] | C:\Users\rajen\Downloads\FitnessApplication\src\lib\pr.ts, src\app\(app)\page.tsx, src\app\api\workouts\route.ts & src\components\dashboard-charts.tsx
+- Action: Created shared all-time PR engine (`evaluateSessionPrs`, `evaluateSetAgainstHistory`, `recordSessionInHistory`) comparing against all earlier sessions (heavier weight than ever before OR more reps at the same weight; first-time exercise is not a PR); updated Home page to load all prior workout history; renamed PR card & tab to "PR" with gold medals and "No new PRs this session" fallback; updated Wonders card to use the day's total volume, removed Fighter Jet (25,000 kg), progress bar, percentage, "kg equivalent", and target wording.
+- Reason: Deliver Phase 5.1 PR Card and Wonders Card requirements.
+
+[2026-12-26 17:58] | C:\Users\rajen\Downloads\FitnessApplication\src\lib\calendar-grid.ts & src\components\calendar-history.tsx
+- Action: Built custom 7-column Sun–Sat calendar grid with `#517891` solid circles (workout + diet), hollow `#517891` rings with page background fill (workout or diet only), continuous `#517891` rounded streak bands (keeping hollow days hollow inside the band and rounding off at week/month breaks), compact legend, and descriptive screen reader labels.
+- Reason: Deliver Phase 5.1 Calendar streak-band and visual state requirements.
+
+[2026-12-26 17:58] | C:\Users\rajen\Downloads\FitnessApplication\src\lib\assigned-nutrition.ts, src\app\api\trainer\clients\[clientId]\workouts\route.ts, src\app\api\trainer\clients\[clientId]\diets\route.ts, src\app\api\trainer\clients\[clientId]\route.ts, src\app\api\workouts\assigned\[id]\route.ts, src\app\api\diets\assigned\[id]\route.ts, src\app\(app)\workout\page.tsx, src\app\(app)\diet\page.tsx, src\components\trainer\trainer-dashboard.tsx, src\components\assigned-workouts-panel.tsx & src\components\assigned-diets-panel.tsx
+- Action: Added search filtering across assigned workouts & diets; wired exercise/food `LibrarySearch` (min 2 chars, max 15 results, no full-library browsing) into Trainer assignment forms; made assigned workout weight optional and allowed clients to enter/edit actual weight & reps; switched assigned diets to gram weights with a Weight (g) column (assigned & actual) and live + server-side macro recalculation from actual grams; kept assigned and actual values separate and ensured idempotent single-count syncing into client logs, volume, PRs, and calendar.
+- Reason: Deliver Phase 5.1 Trainer Dashboard and client assigned workouts/diets requirements.
+
+[2026-12-26 17:58] | Verification (Phase 5.1)
+- Action: Ran `npx tsc --noEmit`, `npm run lint` (0 errors), `npm run build` (42/42 routes compiled and prerendered cleanly), and automated Node tests verifying both PR examples (`120×1→120×2`, `100×1→102×1`), first-time non-PR, zero-PR session, week-crossing streak band with hollow day inside, and gram-based macro recalculation.
+- Reason: Verify Phase 5.1 meets all functional, security, and build checks prior to user review.
+
+[2026-12-26 18:10] | C:\Users\rajen\Downloads\FitnessApplication\src\components\trainer\trainer-dashboard.tsx
+- Action: Added a "+ Type Exercise" button alongside the Exercise Library search in "Assign a New Workout" and made each exercise row's name editable so trainers can either pick from the exercise library or manually type exercises with sets, reps, and optional weight.
+- Reason: Allow trainers to type custom workouts directly with sets and reps in addition to searching the exercise library (Phase 5.1 add-on).
+
+[2026-12-26 18:35] | Phase 5.2 Theme Restyle & Fixes: src\app\globals.css, src\components\ui\button.tsx, src\components\home-dashboard.tsx, src\components\app-nav.tsx, src\components\dashboard-charts.tsx, src\components\calendar-history.tsx, src\components\workout-tracker.tsx, src\components\diet-tracker.tsx, src\components\chat-widget.tsx, src\components\trainer\trainer-dashboard.tsx, src\components\admin\users-manager.tsx, src\app\(app)\page.tsx, src\app\(app)\pricing\page.tsx, src\app\(app)\payments\page.tsx & src\app\(app)\admin\page.tsx
+- Action: Defined the new 50/30/10/10 theme variables once in `globals.css` (`#F2FAFF` background with `#FFFFFF` cards, `#517891` primary with `#FFFFFF` text, `#77B1D4` & `#90D5FF` secondary/borders/chart fills with `#111111` text, `#57B9FF` achievements/highlights with `#111111` text, and `#FF6F59` coral strictly limited to the streak badge and upgrade buttons); added `hero` (white bg, `#111111` text) button variant for `#517891` hero panels; removed coral from progress rings, macro bars, charts, PR badges, calendar icons, role badges, and non-upgrade CTAs; added explicit status/selection labels (`Over target`, `Target reached`, `Weekly goal reached`, `Selected`) alongside color states; fixed `"2 -day"` stray space in the streak badge; added `.stat-num` (`Inter` + `tabular-nums`) to all stat figures while keeping `Playfair Display` for headings.
+- Reason: Deliver Phase 5.2 colour restyle, WCAG AA contrast across all states/pages (including mobile, Pricing, Payments, Trainer, and Admin), streak badge spacing fix, and Inter tabular-nums stats without changing DB, auth, payments, business logic, or layouts.
+
+[2026-12-26 18:35] | Verification (Phase 5.2)
+- Action: Verified zero leftover old hex values across `src/`, confirmed `#FF6F59`/coral appears exclusively on the streak badge and upgrade buttons, and ran `npx tsc --noEmit`, `npm run lint` (0 errors, 1 pre-existing warning in `src/lib/auth-client.ts`), and `npm run build` (42/42 routes compiled and prerendered cleanly). Not deployed pending user approval.
+- Reason: Verify Phase 5.2 compiles, lints, and builds cleanly before user review.
+
+[2026-12-26 20:00] | Pre-Production Security Hardening (B-1, B-2, B-4): next.config.ts, src\app\api\messages\route.ts, src\app\api\trainer\clients\invite\route.ts, src\app\api\trainer\clients\route.ts & src\app\(app)\trainer\page.tsx
+- Action: (B-1) Added `Strict-Transport-Security` (2-year HSTS with preload) and baseline `Content-Security-Policy` headers in `next.config.ts` (blocking `unsafe-eval` and adding `upgrade-insecure-requests` in production). (B-2) Removed `targetUser.email` from `POST /api/trainer/clients/invite` response and masked email/goal/weight fields for `pending` invites in `GET /api/trainer/clients` and `/trainer` SSR until explicit client acceptance. (B-4) Replaced the in-memory chat rate limiter in `POST /api/messages` with a Postgres-backed 60s sliding-window count (20 msgs/60s + `Retry-After: 60`) and added a Postgres-backed 10-minute sliding-window rate limiter on `POST /api/trainer/clients/invite` (15 invites/10m + `Retry-After: 600`) using existing tables with zero schema migrations.
+- Reason: Harden HTTP transport/CSP security, eliminate pre-acceptance email/health-metric disclosure on pending trainer invites, and make rate limiting persistent across Vercel serverless instances.

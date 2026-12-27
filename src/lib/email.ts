@@ -39,6 +39,12 @@ export async function sendEmail({ to, subject, html, text }: SendEmailInput) {
 
   if (error) {
     console.error("[email] Failed to send email via Resend:", error);
+    if (process.env.NODE_ENV !== "production") {
+      console.warn(
+        `[email][dev-fallback] Could not deliver "${subject}" to ${to} via Resend (likely onboarding@resend.dev sandbox limit). Email text:\n${text}`
+      );
+      return;
+    }
     throw new Error("Failed to send email.");
   }
 }

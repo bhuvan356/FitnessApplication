@@ -16,6 +16,7 @@ import {
 import {
   DashboardCharts,
   type DailyProgressPoint,
+  type WorkoutDayRecord,
 } from "@/components/dashboard-charts";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,13 +45,88 @@ export interface HomeDashboardProps {
   calorieTarget: number | null;
   todayProtein: number;
   proteinTarget: number | null;
+  todayCarbs: number;
+  carbsTarget: number | null;
+  todayFat: number;
+  fatTarget: number | null;
   todaySets: number;
   todayVolumeKg: number;
   loggingStreakDays: number;
   weeklyWorkoutTarget: number;
   comparison: WeeklyComparison;
   chartData: DailyProgressPoint[];
+  workoutRecords: WorkoutDayRecord[];
+  todayIso: string;
   hasAnyHistory: boolean;
+}
+
+function MacroProgressBar({
+  label,
+  value,
+  target,
+  unit,
+}: {
+  label: string;
+  value: number;
+  target: number | null;
+  unit: string;
+}) {
+  const hasTarget = target !== null && target > 0;
+  const rawPct = hasTarget ? Math.round((value / target) * 100) : 0;
+  const fillPct = Math.min(100, rawPct);
+  const atOrOverLimit = hasTarget && value >= target;
+  const isOver = hasTarget && value > target;
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span className="font-medium">{label}</span>
+        <div className="flex items-center gap-2">
+          <span className="stat-num text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">
+              {Number.isInteger(value) ? value.toLocaleString() : value.toFixed(1)}
+            </span>
+            {hasTarget ? ` / ${target.toLocaleString()} ${unit}` : ` ${unit}`}
+          </span>
+          {atOrOverLimit && (
+            <span className="rounded-full bg-[var(--brand-highlight)] px-2 py-0.5 text-[11px] font-semibold text-[#111111]">
+              {isOver ? "Over limit" : "Limit reached"}
+            </span>
+          )}
+        </div>
+      </div>
+      <div
+        role="progressbar"
+        aria-label={`${label} progress`}
+        aria-valuenow={hasTarget ? fillPct : 0}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-2.5 w-full overflow-hidden rounded-full border border-[var(--brand-secondary-light)] bg-[var(--brand-surface)]"
+      >
+        <div
+          className="h-full rounded-full transition-all duration-500"
+          style={{
+            width: `${hasTarget ? fillPct : 0}%`,
+            backgroundColor: atOrOverLimit
+              ? "var(--brand-highlight)"
+              : "var(--brand-primary)",
+          }}
+        />
+      </div>
+      <div className="stat-num flex items-center justify-between text-[11px] text-muted-foreground">
+        <span>
+          {hasTarget ? `${rawPct}% of daily limit` : "Set target in Profile"}
+        </span>
+        {hasTarget && (
+          <span>
+            {isOver
+              ? `+${(value - target).toFixed(unit === "kcal" ? 0 : 1)} ${unit} over`
+              : `${Math.max(0, target - value).toFixed(unit === "kcal" ? 0 : 1)} ${unit} left`}
+          </span>
+        )}
+      </div>
+    </div>
+  );
 }
 
 const MOTIVATIONAL_LINES = [
@@ -154,13 +230,13 @@ function ProgressRing({
   return (
     <div className="flex items-center gap-4">
       <div className="relative h-24 w-24 shrink-0">
-        <svg className="h-24 w-24 -rotate-90" viewBox="0 0 100 100">
+        <svg className="h-24 w-24 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
           <circle
             cx="50"
             cy="50"
             r={radius}
             fill="none"
-            stroke="#e4ebf3"
+            stroke="#d6eeff"
             strokeWidth="10"
           />
           <circle
@@ -177,14 +253,14 @@ function ProgressRing({
           />
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-sm font-bold text-foreground">{clamped}%</span>
+          <span className="stat-num text-sm font-bold text-foreground">{clamped}%</span>
         </div>
       </div>
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {label}
         </p>
-        <p className="mt-0.5 text-xl font-bold text-foreground">{valueLabel}</p>
+        <p className="stat-num mt-0.5 text-xl font-bold text-foreground">{valueLabel}</p>
         <p className="text-xs text-muted-foreground">{subLabel}</p>
       </div>
     </div>
@@ -203,7 +279,7 @@ function DeltaBadge({
   const diff = current - previous;
   if (diff === 0) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-slate-soft)] px-2 py-0.5 text-xs font-semibold text-[#111111]">
+      <span className="stat-num inline-flex items-center gap-1 rounded-full bg-[var(--brand-surface)] border border-[var(--brand-secondary)] px-2 py-0.5 text-xs font-semibold text-[#111111]">
         <Minus className="h-3 w-3" />
         Same as last week
       </span>
@@ -214,8 +290,8 @@ function DeltaBadge({
     <span
       className={
         positive
-          ? "inline-flex items-center gap-1 rounded-full bg-[var(--brand-primary)]/25 px-2 py-0.5 text-xs font-semibold text-[#111111]"
-          : "inline-flex items-center gap-1 rounded-full bg-[var(--brand-sand)]/35 px-2 py-0.5 text-xs font-semibold text-[#111111]"
+          ? "stat-num inline-flex items-center gap-1 rounded-full bg-[var(--brand-highlight)] px-2 py-0.5 text-xs font-semibold text-[#111111]"
+          : "stat-num inline-flex items-center gap-1 rounded-full bg-[var(--brand-secondary-light)] px-2 py-0.5 text-xs font-semibold text-[#111111]"
       }
     >
       {positive ? (
@@ -261,22 +337,24 @@ export function HomeDashboard(props: HomeDashboardProps) {
   return (
     <div className="content-handoff space-y-6">
       {/* Greeting & Streak Hero */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-[var(--brand-sand)]/60 bg-card p-6 shadow-xs sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-2xl border border-[var(--brand-primary-hover)] bg-[var(--brand-primary)] p-6 text-white shadow-xs sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-coral)] px-3 py-1 text-xs font-semibold text-[#111111]">
-              <Flame className="h-3.5 w-3.5" />
-              <CountUpNumber value={props.loggingStreakDays} />-day logging streak
+              <Flame className="h-3.5 w-3.5 shrink-0" />
+              <span className="stat-num">
+                <CountUpNumber value={props.loggingStreakDays} />-day logging streak
+              </span>
             </span>
             {props.hasMemberAccess && props.daysRemaining !== null && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-slate-soft)] px-2.5 py-1 text-xs font-medium text-[#111111]">
-                <Trophy className="h-3.5 w-3.5 text-[var(--brand-earth)]" />
+              <span className="stat-num inline-flex items-center gap-1 rounded-full bg-[var(--brand-secondary-light)] px-2.5 py-1 text-xs font-semibold text-[#111111]">
+                <Trophy className="h-3.5 w-3.5 text-[#111111]" />
                 {props.daysRemaining}d left in membership
               </span>
             )}
           </div>
 
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+          <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
             {greeting}, {props.userName}
           </h1>
 
@@ -285,7 +363,7 @@ export function HomeDashboard(props: HomeDashboardProps) {
             onClick={() =>
               setLineIdx((prev) => (prev + 1) % MOTIVATIONAL_LINES.length)
             }
-            className="text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+            className="text-left text-sm text-white/90 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             title="Click for another motivational line"
           >
             &ldquo;{MOTIVATIONAL_LINES[lineIdx]}&rdquo;
@@ -296,13 +374,13 @@ export function HomeDashboard(props: HomeDashboardProps) {
           {props.hasMemberAccess ? (
             <>
               <Link href="/diet">
-                <Button variant="secondary" size="sm">
+                <Button variant="slate" size="sm">
                   <Utensils className="h-4 w-4" />
                   Log meal
                 </Button>
               </Link>
               <Link href="/workout">
-                <Button variant="default" size="sm">
+                <Button variant="hero" size="sm">
                   <Dumbbell className="h-4 w-4" />
                   Log workout
                 </Button>
@@ -321,11 +399,11 @@ export function HomeDashboard(props: HomeDashboardProps) {
 
       {/* Visitor Upgrade Prompt */}
       {!props.hasMemberAccess && (
-        <Card className="border-2 border-[var(--brand-coral)]/70 bg-card">
+        <Card className="border-2 border-[var(--brand-secondary)] bg-card">
           <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
               <CardTitle className="flex items-center gap-2 text-xl">
-                <Lock className="h-4 w-4 text-[var(--brand-earth)]" />
+                <Lock className="h-4 w-4 text-[var(--brand-primary)]" />
                 Unlock Workout, Diet &amp; Calendar Tracking
               </CardTitle>
               <CardDescription>
@@ -389,7 +467,7 @@ export function HomeDashboard(props: HomeDashboardProps) {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Today&apos;s Calories</CardDescription>
-                <CardTitle className="text-3xl font-bold">
+                <CardTitle className="stat-num text-3xl font-bold">
                   <CountUpNumber value={props.todayCalories} />
                   {props.calorieTarget ? (
                     <span className="text-base font-normal text-muted-foreground">
@@ -409,7 +487,7 @@ export function HomeDashboard(props: HomeDashboardProps) {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Today&apos;s Protein</CardDescription>
-                <CardTitle className="text-3xl font-bold">
+                <CardTitle className="stat-num text-3xl font-bold">
                   <CountUpNumber value={props.todayProtein} decimals={1} />
                   {props.proteinTarget ? (
                     <span className="text-base font-normal text-muted-foreground">
@@ -429,7 +507,7 @@ export function HomeDashboard(props: HomeDashboardProps) {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Today&apos;s Workout</CardDescription>
-                <CardTitle className="text-3xl font-bold">
+                <CardTitle className="stat-num text-3xl font-bold">
                   <CountUpNumber value={props.todaySets} />{" "}
                   <span className="text-base font-normal text-muted-foreground">
                     sets ({Math.round(props.todayVolumeKg).toLocaleString()} kg)
@@ -454,18 +532,30 @@ export function HomeDashboard(props: HomeDashboardProps) {
                   valueLabel={`${Math.round(props.todayCalories).toLocaleString()} kcal`}
                   subLabel={
                     props.calorieTarget
-                      ? `Target: ${props.calorieTarget.toLocaleString()} kcal`
+                      ? props.todayCalories > props.calorieTarget
+                        ? `Over target (${props.calorieTarget.toLocaleString()} kcal)`
+                        : props.todayCalories === props.calorieTarget
+                        ? `Target reached (${props.calorieTarget.toLocaleString()} kcal)`
+                        : `Target: ${props.calorieTarget.toLocaleString()} kcal`
                       : "Set target in Profile"
                   }
                   percent={caloriePct}
-                  strokeColor="#5C8DC5"
+                  strokeColor={
+                    props.calorieTarget && props.todayCalories >= props.calorieTarget
+                      ? "#57B9FF"
+                      : "#517891"
+                  }
                 />
                 <ProgressRing
                   label="Weekly Workouts"
                   valueLabel={`${props.comparison.thisWeekWorkouts} / ${props.weeklyWorkoutTarget}`}
-                  subLabel="Sessions logged this week"
+                  subLabel={
+                    workoutPct >= 100
+                      ? "Weekly goal reached"
+                      : "Sessions logged this week"
+                  }
                   percent={workoutPct}
-                  strokeColor="#FF6F59"
+                  strokeColor={workoutPct >= 100 ? "#57B9FF" : "#517891"}
                 />
               </CardContent>
             </Card>
@@ -483,7 +573,7 @@ export function HomeDashboard(props: HomeDashboardProps) {
                     <p className="text-xs font-medium text-muted-foreground">
                       Total Calories (7d)
                     </p>
-                    <p className="text-lg font-bold">
+                    <p className="stat-num text-lg font-bold">
                       {Math.round(props.comparison.thisWeekCalories).toLocaleString()}{" "}
                       kcal
                     </p>
@@ -500,7 +590,7 @@ export function HomeDashboard(props: HomeDashboardProps) {
                     <p className="text-xs font-medium text-muted-foreground">
                       Workout Sessions (7d)
                     </p>
-                    <p className="text-lg font-bold">
+                    <p className="stat-num text-lg font-bold">
                       {props.comparison.thisWeekWorkouts} session
                       {props.comparison.thisWeekWorkouts === 1 ? "" : "s"}
                     </p>
@@ -516,7 +606,7 @@ export function HomeDashboard(props: HomeDashboardProps) {
                     <p className="text-xs font-medium text-muted-foreground">
                       Lifted Volume (7d)
                     </p>
-                    <p className="text-lg font-bold">
+                    <p className="stat-num text-lg font-bold">
                       {Math.round(props.comparison.thisWeekVolumeKg).toLocaleString()}{" "}
                       kg
                     </p>
@@ -531,7 +621,58 @@ export function HomeDashboard(props: HomeDashboardProps) {
             </Card>
           </div>
 
-          <DashboardCharts data={props.chartData} />
+          {/* Color-Adaptive Calorie & Macro Progress Bars */}
+          <Card>
+            <CardHeader className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle className="text-xl">
+                  Today&apos;s Diet &amp; Macro Progress
+                </CardTitle>
+                <CardDescription>
+                  Bars highlight in bright blue with a status badge when you reach or exceed your daily limit
+                </CardDescription>
+              </div>
+              <Link
+                href="/profile"
+                className="text-xs font-medium text-[var(--brand-link)] underline-offset-4 hover:underline"
+              >
+                Edit targets
+              </Link>
+            </CardHeader>
+            <CardContent className="grid gap-5 sm:grid-cols-2">
+              <MacroProgressBar
+                label="Calories"
+                value={props.todayCalories}
+                target={props.calorieTarget}
+                unit="kcal"
+              />
+              <MacroProgressBar
+                label="Protein"
+                value={props.todayProtein}
+                target={props.proteinTarget}
+                unit="g"
+              />
+              <MacroProgressBar
+                label="Carbs"
+                value={props.todayCarbs}
+                target={props.carbsTarget}
+                unit="g"
+              />
+              <MacroProgressBar
+                label="Fat"
+                value={props.todayFat}
+                target={props.fatTarget}
+                unit="g"
+              />
+            </CardContent>
+          </Card>
+
+          <DashboardCharts
+            data={props.chartData}
+            workoutRecords={props.workoutRecords}
+            hasMemberAccess={props.hasMemberAccess}
+            todayIso={props.todayIso}
+          />
         </>
       )}
     </div>

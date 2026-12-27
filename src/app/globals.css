@@ -13,10 +13,12 @@
 
   /* Brand 50 / 30 / 10 / 10 palette tokens */
   --color-slate-tint: var(--brand-surface);
-  --color-slate-mist: var(--brand-slate);
+  --color-slate-mist: var(--brand-secondary);
   --color-steel: var(--brand-primary);
-  --color-sand: var(--brand-sand);
-  --color-earth: var(--brand-earth);
+  --color-sky-soft: var(--brand-secondary-light);
+  --color-sky-bright: var(--brand-highlight);
+  --color-sand: var(--brand-secondary);
+  --color-earth: var(--brand-primary);
   --color-coral: var(--brand-coral);
 
   --color-sidebar-ring: var(--sidebar-ring);
@@ -60,69 +62,85 @@
 :root {
   /* ==========================================================================
      Elev8 Fitness 50 / 30 / 10 / 10 Theme Palette (WCAG AA Verified)
-     - 50% Surfaces: #F4F6F8 (light tint of #909EAE) & #FFFFFF cards
-     - 30% Primary:  #5C8DC5 (nav highlight, primary buttons, charts) -> #111111 text
-     - 10% Neutral:  #AD9E90 (-> #111111 text) & #736F60 (-> #FFFFFF text)
-     - 10% Dopamine: #FF6F59 (upgrade CTAs, streaks, achievements) -> #111111 text
+     - 50% Surfaces:   #F2FAFF page background & #FFFFFF cards
+     - 30% Primary:    #517891 (hero panel, active tab, primary buttons, charts) -> #FFFFFF text
+     - 10% Secondary:  #77B1D4 & #90D5FF (secondary buttons, borders, chart fills) -> #111111 text
+     - 10% Highlight:  #57B9FF (achievements, highlights) -> #111111 text
+     - Coral Accent:   #FF6F59 (ONLY streak badge & upgrade buttons) -> #111111 text
      ========================================================================== */
-  --brand-surface: #f4f6f8;
+  --brand-surface: #f2faff;
   --brand-surface-elevated: #ffffff;
-  --brand-slate: #909eae;
-  --brand-slate-soft: #e8edf2;
-  --brand-primary: #5c8dc5;
-  --brand-primary-hover: #4e7fb8;
-  --brand-primary-text: #111111;
-  --brand-sand: #ad9e90;
-  --brand-sand-hover: #9f8f80;
-  --brand-sand-text: #111111;
-  --brand-earth: #736f60;
-  --brand-earth-hover: #5e5a4d;
-  --brand-earth-text: #ffffff;
+
+  --brand-primary: #517891;
+  --brand-primary-hover: #43657b;
+  --brand-primary-text: #ffffff;
+
+  --brand-secondary: #77b1d4;
+  --brand-secondary-hover: #63a1c7;
+  --brand-secondary-light: #90d5ff;
+  --brand-secondary-light-hover: #7bc9fb;
+  --brand-secondary-text: #111111;
+
+  --brand-highlight: #57b9ff;
+  --brand-highlight-hover: #3eaefb;
+  --brand-highlight-text: #111111;
+
   --brand-coral: #ff6f59;
   --brand-coral-hover: #f25d46;
   --brand-coral-text: #111111;
-  --brand-link: #2b5a8e;
 
-  --background: #f4f6f8;
+  --brand-link: #2b5b78;
+
+  /* Mapped compatibility aliases (all point to the new palette) */
+  --brand-slate: #77b1d4;
+  --brand-slate-soft: #e1f2fd;
+  --brand-sand: #77b1d4;
+  --brand-sand-hover: #63a1c7;
+  --brand-sand-text: #111111;
+  --brand-earth: #517891;
+  --brand-earth-hover: #43657b;
+  --brand-earth-text: #ffffff;
+
+  --background: #f2faff;
   --foreground: #111111;
   --card: #ffffff;
   --card-foreground: #111111;
   --popover: #ffffff;
   --popover-foreground: #111111;
 
-  --primary: #5c8dc5;
-  --primary-foreground: #111111;
+  --primary: #517891;
+  --primary-foreground: #ffffff;
 
-  --secondary: #ad9e90;
+  --secondary: #77b1d4;
   --secondary-foreground: #111111;
 
-  --muted: #e9eef3;
-  --muted-foreground: #464e56;
+  --muted: #e3f2fc;
+  --muted-foreground: #3b4d5c;
 
-  --accent: #e4ebf3;
+  --accent: #dff1fd;
   --accent-foreground: #111111;
 
   --destructive: #c0392b;
-  --border: #d5cfc7;
-  --input: #c6bfb5;
-  --ring: #5c8dc5;
+  --border: #b6d8ee;
+  --input: #77b1d4;
+  --ring: #517891;
 
-  --chart-1: #5c8dc5;
-  --chart-2: #ff6f59;
-  --chart-3: #736f60;
-  --chart-4: #ad9e90;
-  --chart-5: #909eae;
+  --chart-1: #517891;
+  --chart-2: #77b1d4;
+  --chart-3: #90d5ff;
+  --chart-4: #57b9ff;
+  --chart-5: #3b6078;
 
   --radius: 0.75rem;
 
   --sidebar: #ffffff;
   --sidebar-foreground: #111111;
-  --sidebar-primary: #5c8dc5;
-  --sidebar-primary-foreground: #111111;
-  --sidebar-accent: #e9eef3;
+  --sidebar-primary: #517891;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e3f2fc;
   --sidebar-accent-foreground: #111111;
-  --sidebar-border: #d5cfc7;
-  --sidebar-ring: #5c8dc5;
+  --sidebar-border: #b6d8ee;
+  --sidebar-ring: #517891;
 }
 
 @layer base {
@@ -147,6 +165,11 @@
   }
 }
 
+.stat-num {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ============================================================================
    Motion & Transitions (respects prefers-reduced-motion)
    ============================================================================ */
@@ -163,9 +186,9 @@
 .skeleton-shimmer {
   background: linear-gradient(
     90deg,
-    #e5ebf1 25%,
-    #f5f8fb 50%,
-    #e5ebf1 75%
+    #dff1fd 25%,
+    #f2faff 50%,
+    #dff1fd 75%
   );
   background-size: 200% 100%;
   animation: elev8-shimmer 1.5s ease-in-out infinite;
@@ -212,6 +235,6 @@
   }
   .skeleton-shimmer {
     animation: none !important;
-    background: #e5ebf1 !important;
+    background: #dff1fd !important;
   }
 }

@@ -51,7 +51,7 @@ export default function PricingPage() {
   return (
     <div className="content-handoff space-y-8">
       <div className="max-w-2xl">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-coral)] px-3 py-1 text-xs font-semibold text-[#111111]">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-highlight)] px-3 py-1 text-xs font-semibold text-[#111111]">
           <Sparkles className="h-3.5 w-3.5" />
           Elev8 Membership
         </span>
@@ -71,7 +71,7 @@ export default function PricingPage() {
             className={
               plan.highlight
                 ? "flex flex-col border-2 border-[var(--brand-primary)] bg-card shadow-sm"
-                : "flex flex-col border border-[var(--brand-sand)]/70 bg-card"
+                : "flex flex-col border border-[var(--brand-secondary)]/70 bg-card"
             }
           >
             <CardHeader>
@@ -80,8 +80,8 @@ export default function PricingPage() {
                 <span
                   className={
                     plan.highlight
-                      ? "rounded-full bg-[var(--brand-primary)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
-                      : "rounded-full bg-[var(--brand-slate-soft)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
+                      ? "rounded-full bg-[var(--brand-primary)] px-2.5 py-0.5 text-xs font-semibold text-white"
+                      : "rounded-full bg-[var(--brand-secondary-light)] px-2.5 py-0.5 text-xs font-semibold text-[#111111]"
                   }
                 >
                   {plan.badge}

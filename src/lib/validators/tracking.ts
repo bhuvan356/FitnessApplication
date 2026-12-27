@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  sanitizedOptionalString,
+  sanitizedRequiredString,
+} from "@/lib/sanitize";
 
 export const dateStringSchema = z
   .string()
@@ -34,7 +38,7 @@ export const healthProfileSchema = z.object({
   age: optionalNumber.refine((v) => v === null || (v >= 10 && v <= 120), {
     message: "Age must be between 10 and 120.",
   }),
-  gender: z.string().trim().max(40).optional().nullable(),
+  gender: sanitizedOptionalString(40),
   heightCm: optionalNumber.refine((v) => v === null || (v > 0 && v <= 300), {
     message: "Height must be between 1 and 300 cm.",
   }),
@@ -46,8 +50,8 @@ export const healthProfileSchema = z.object({
     (v) => v === null || (v > 0 && v <= 500),
     { message: "Target weight must be between 1 and 500 kg." }
   ),
-  activityLevel: z.string().trim().max(40).optional().nullable(),
-  goal: z.string().trim().max(60).optional().nullable(),
+  activityLevel: sanitizedOptionalString(40),
+  goal: sanitizedOptionalString(60),
   dailyCalorieTarget: optionalNumber.refine(
     (v) => v === null || (v >= 500 && v <= 15000),
     { message: "Calorie target must be between 500 and 15,000." }
@@ -64,7 +68,7 @@ export const healthProfileSchema = z.object({
     (v) => v === null || (v >= 0 && v <= 1000),
     { message: "Fat target must be between 0 and 1,000 g." }
   ),
-  medicalNotes: z.string().trim().max(2000).optional().nullable(),
+  medicalNotes: sanitizedOptionalString(2000, { multiline: true }),
 });
 
 export const mealTypeSchema = z.enum([
@@ -78,20 +82,20 @@ export const foodLogSchema = z.object({
   loggedDate: dateStringSchema,
   mealType: mealTypeSchema,
   foodItemId: z.string().uuid().optional().nullable(),
-  foodName: z.string().trim().min(1, "Food name is required.").max(200),
+  foodName: sanitizedRequiredString(200, "Food name is required."),
   servings: positiveNumber.default(1),
   calories: nonNegativeNumber,
   proteinG: nonNegativeNumber.default(0),
   carbsG: nonNegativeNumber.default(0),
   fatG: nonNegativeNumber.default(0),
-  notes: z.string().trim().max(500).optional().nullable(),
+  notes: sanitizedOptionalString(500, { multiline: true }),
 });
 
 export const workoutSetCreateSchema = z.object({
   loggedDate: dateStringSchema,
-  sessionTitle: z.string().trim().max(120).optional().nullable(),
+  sessionTitle: sanitizedOptionalString(120),
   exerciseId: z.string().uuid().optional().nullable(),
-  exerciseName: z.string().trim().min(1, "Exercise name is required.").max(200),
+  exerciseName: sanitizedRequiredString(200, "Exercise name is required."),
   setNumber: positiveNumber.optional(),
   reps: z.preprocess(
     (val) => (typeof val === "string" ? Number(val) : val),
@@ -101,7 +105,7 @@ export const workoutSetCreateSchema = z.object({
   rpe: optionalNumber.refine((v) => v === null || (v >= 1 && v <= 10), {
     message: "RPE must be between 1 and 10.",
   }),
-  notes: z.string().trim().max(500).optional().nullable(),
+  notes: sanitizedOptionalString(500, { multiline: true }),
 });
 
 export function getTodayIsoDate(): string {

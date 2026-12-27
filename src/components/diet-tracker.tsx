@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AlertCircle, Loader2, Plus } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { HoldToConfirmButton } from "@/components/ui/hold-to-confirm-button";
 import { SaveProgressButton } from "@/components/ui/save-progress-button";
 import { Input } from "@/components/ui/input";
@@ -62,6 +63,16 @@ export function DietTracker({
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showCustomFood, setShowCustomFood] = useState(false);
+  const [customFoodName, setCustomFoodName] = useState("");
+  const [customFoodCal, setCustomFoodCal] = useState("");
+  const [customFoodProt, setCustomFoodProt] = useState("0");
+  const [customFoodCarbs, setCustomFoodCarbs] = useState("0");
+  const [customFoodFat, setCustomFoodFat] = useState("0");
+  const [savingCustomFood, setSavingCustomFood] = useState(false);
+  const [customFoodSavedMsg, setCustomFoodSavedMsg] = useState<string | null>(
+    null
+  );
 
   const [selectedFood, setSelectedFood] = useState<SearchFoodResult | null>(
     null
@@ -182,6 +193,66 @@ export function DietTracker({
     }
   }
 
+  async function handleSaveCustomFood() {
+    const trimmed = customFoodName.trim();
+    if (!trimmed) {
+      setErrorMsg("Enter a custom food name first.");
+      return;
+    }
+    setSavingCustomFood(true);
+    setErrorMsg(null);
+    setCustomFoodSavedMsg(null);
+    try {
+      const res = await fetch("/api/custom/foods", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmed,
+          calories: Number(customFoodCal) || 0,
+          proteinG: Number(customFoodProt) || 0,
+          carbsG: Number(customFoodCarbs) || 0,
+          fatG: Number(customFoodFat) || 0,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setErrorMsg(json.error ?? "Failed to save custom food.");
+        return;
+      }
+      setSelectedFood({
+        id: json.item.id,
+        name: json.item.name,
+        brand: json.item.brand,
+        servingSize: String(json.item.servingSize),
+        servingUnit: json.item.servingUnit,
+        calories: String(json.item.calories),
+        proteinG: String(json.item.proteinG),
+        carbsG: String(json.item.carbsG),
+        fatG: String(json.item.fatG),
+      });
+      setForm((prev) => ({
+        ...prev,
+        foodName: json.item.name,
+        servings: "1",
+        calories: String(json.item.calories),
+        proteinG: String(json.item.proteinG),
+        carbsG: String(json.item.carbsG),
+        fatG: String(json.item.fatG),
+      }));
+      setCustomFoodSavedMsg(
+        `Saved "${json.item.name}" to library and loaded into the form.`
+      );
+      setCustomFoodName("");
+      setCustomFoodCal("");
+      setCustomFoodProt("0");
+      setCustomFoodCarbs("0");
+      setCustomFoodFat("0");
+      setShowCustomFood(false);
+    } finally {
+      setSavingCustomFood(false);
+    }
+  }
+
   const totals = entries.reduce(
     (acc, e) => ({
       calories: acc.calories + Number(e.calories),
@@ -227,7 +298,7 @@ export function DietTracker({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Calories</CardDescription>
-            <CardTitle className="text-2xl">
+            <CardTitle className="stat-num text-2xl">
               {Math.round(totals.calories)}
               {targets?.dailyCalorieTarget
                 ? ` / ${targets.dailyCalorieTarget}`
@@ -241,7 +312,7 @@ export function DietTracker({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Protein</CardDescription>
-            <CardTitle className="text-2xl">
+            <CardTitle className="stat-num text-2xl">
               {totals.protein.toFixed(1)}
               {targets?.dailyProteinTargetG
                 ? ` / ${targets.dailyProteinTargetG}`
@@ -255,7 +326,7 @@ export function DietTracker({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Carbs</CardDescription>
-            <CardTitle className="text-2xl">
+            <CardTitle className="stat-num text-2xl">
               {totals.carbs.toFixed(1)}
               {targets?.dailyCarbsTargetG
                 ? ` / ${targets.dailyCarbsTargetG}`
@@ -269,7 +340,7 @@ export function DietTracker({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Fat</CardDescription>
-            <CardTitle className="text-2xl">
+            <CardTitle className="stat-num text-2xl">
               {totals.fat.toFixed(1)}
               {targets?.dailyFatTargetG ? ` / ${targets.dailyFatTargetG}` : ""}{" "}
               <span className="text-sm font-normal text-muted-foreground">
@@ -289,7 +360,108 @@ export function DietTracker({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <LibrarySearch type="foods" onSelect={applyFoodSelection} />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex-1">
+              <LibrarySearch type="foods" onSelect={applyFoodSelection} />
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setShowCustomFood((v) => !v);
+                setCustomFoodSavedMsg(null);
+              }}
+            >
+              <Plus className="mr-1.5 h-3.5 w-3.5" />
+              Custom Food
+            </Button>
+          </div>
+
+          {showCustomFood && (
+            <div className="grid gap-2 rounded-lg border border-dashed border-[var(--brand-primary)]/50 bg-[var(--brand-surface)]/60 p-3 sm:grid-cols-12 sm:items-end">
+              <div className="space-y-1 sm:col-span-4">
+                <Label htmlFor="custom-food-name" className="text-xs">
+                  New Custom Food Name
+                </Label>
+                <Input
+                  id="custom-food-name"
+                  value={customFoodName}
+                  onChange={(e) => setCustomFoodName(e.target.value)}
+                  placeholder="e.g. Homemade Paneer Bowl"
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="custom-food-cal" className="text-xs">
+                  kcal
+                </Label>
+                <Input
+                  id="custom-food-cal"
+                  type="number"
+                  min={0}
+                  value={customFoodCal}
+                  onChange={(e) => setCustomFoodCal(e.target.value)}
+                  placeholder="320"
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-1">
+                <Label htmlFor="custom-food-p" className="text-xs">
+                  P (g)
+                </Label>
+                <Input
+                  id="custom-food-p"
+                  type="number"
+                  min={0}
+                  value={customFoodProt}
+                  onChange={(e) => setCustomFoodProt(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-1">
+                <Label htmlFor="custom-food-c" className="text-xs">
+                  C (g)
+                </Label>
+                <Input
+                  id="custom-food-c"
+                  type="number"
+                  min={0}
+                  value={customFoodCarbs}
+                  onChange={(e) => setCustomFoodCarbs(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <Label htmlFor="custom-food-f" className="text-xs">
+                  F (g)
+                </Label>
+                <Input
+                  id="custom-food-f"
+                  type="number"
+                  min={0}
+                  value={customFoodFat}
+                  onChange={(e) => setCustomFoodFat(e.target.value)}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="w-full"
+                  disabled={savingCustomFood}
+                  onClick={handleSaveCustomFood}
+                >
+                  {savingCustomFood && (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  )}
+                  Save &amp; Use
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {customFoodSavedMsg && (
+            <p className="text-xs font-medium text-emerald-700">
+              {customFoodSavedMsg}
+            </p>
+          )}
 
           <form
             onSubmit={handleAdd}
@@ -411,7 +583,7 @@ export function DietTracker({
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center justify-between text-lg">
                   <span>{meal.label}</span>
-                  <span className="text-sm font-normal text-muted-foreground">
+                  <span className="stat-num text-sm font-normal text-muted-foreground">
                     {Math.round(mealCalories)} kcal
                   </span>
                 </CardTitle>
@@ -430,7 +602,7 @@ export function DietTracker({
                       >
                         <div>
                           <div className="font-medium">{entry.foodName}</div>
-                          <div className="text-xs text-muted-foreground">
+                          <div className="stat-num text-xs text-muted-foreground">
                             {entry.servings} srv · {entry.calories} kcal · P{" "}
                             {entry.proteinG}g · C {entry.carbsG}g · F{" "}
                             {entry.fatG}g

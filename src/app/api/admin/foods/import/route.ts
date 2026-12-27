@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { foodItem } from "@/db/schema";
 import { getAdminApiSession } from "@/lib/auth-guards";
+import { sanitizeCsvCell } from "@/lib/sanitize";
 import { foodItemSchema } from "@/lib/validators/library";
 
 const MAX_IMPORT_ROWS = 500;
@@ -36,16 +37,16 @@ export async function POST(req: NextRequest) {
 
   parsedBody.data.rows.forEach((rawRow, idx) => {
     const normalized = {
-      name: rawRow.name,
-      brand: rawRow.brand,
+      name: sanitizeCsvCell(rawRow.name, 200),
+      brand: rawRow.brand ? sanitizeCsvCell(rawRow.brand, 120) : null,
       servingSize: rawRow.servingSize ?? rawRow.serving_size ?? 100,
-      servingUnit: rawRow.servingUnit ?? rawRow.serving_unit ?? "g",
+      servingUnit: sanitizeCsvCell(rawRow.servingUnit ?? rawRow.serving_unit ?? "g", 32) || "g",
       calories: rawRow.calories,
       proteinG: rawRow.proteinG ?? rawRow.protein_g ?? rawRow.protein ?? 0,
       carbsG: rawRow.carbsG ?? rawRow.carbs_g ?? rawRow.carbs ?? 0,
       fatG: rawRow.fatG ?? rawRow.fat_g ?? rawRow.fat ?? 0,
       fiberG: rawRow.fiberG ?? rawRow.fiber_g ?? rawRow.fiber ?? 0,
-      category: rawRow.category,
+      category: rawRow.category ? sanitizeCsvCell(rawRow.category, 80) : null,
       isActive: true,
     };
 

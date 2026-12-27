@@ -16,6 +16,7 @@ export async function AppHeader() {
         name: session.user.name,
         email: session.user.email,
         isAdmin: access.isAdmin,
+        isTrainer: access.isTrainer,
         hasMemberAccess: access.hasMemberAccess,
         effectiveRole: access.effectiveRole,
       }}

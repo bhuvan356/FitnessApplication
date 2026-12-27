@@ -456,7 +456,13 @@ export const assignedWorkout = pgTable(
     notes: text("notes"),
     // JSON array of { exerciseId?, exerciseName, sets, reps, targetWeightKg?, notes? }
     exercisesJson: text("exercises_json").notNull(),
+    // JSON array of client-logged actual { exerciseId?, exerciseName, sets, reps, actualWeightKg?, notes? }
+    actualExercisesJson: text("actual_exercises_json"),
     isCompleted: boolean("is_completed").notNull().default(false),
+    loggedSessionId: uuid("logged_session_id").references(
+      () => workoutSession.id,
+      { onDelete: "set null" }
+    ),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -469,6 +475,44 @@ export const assignedWorkout = pgTable(
       table.scheduledDate
     ),
     index("assigned_workout_trainer_client_idx").on(
+      table.trainerId,
+      table.clientId
+    ),
+  ]
+).enableRLS();
+
+export const assignedDiet = pgTable(
+  "assigned_diet",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    trainerId: text("trainer_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    scheduledDate: date("scheduled_date"),
+    notes: text("notes"),
+    // JSON array of assigned { foodItemId?, mealType, foodName, assignedGrams, per100g?, servings?, calories, proteinG, carbsG, fatG }
+    itemsJson: text("items_json").notNull(),
+    // JSON array of client-logged actual { foodItemId?, mealType, foodName, actualGrams, calories, proteinG, carbsG, fatG }
+    actualItemsJson: text("actual_items_json"),
+    isCompleted: boolean("is_completed").notNull().default(false),
+    // JSON array of food_log IDs auto-inserted when client marks this plan completed
+    loggedFoodIdsJson: text("logged_food_ids_json"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("assigned_diet_client_date_idx").on(
+      table.clientId,
+      table.scheduledDate
+    ),
+    index("assigned_diet_trainer_client_idx").on(
       table.trainerId,
       table.clientId
     ),

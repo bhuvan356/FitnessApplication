@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { format } from "date-fns";
 import {
   Calendar,
@@ -13,11 +13,26 @@ import {
   Utensils,
 } from "lucide-react";
 import { db } from "@/db";
-import { foodLog, healthProfile, workoutSession, workoutSet } from "@/db/schema";
+import {
+  bodyWeightLog,
+  foodLog,
+  healthProfile,
+  workoutSession,
+  workoutSet,
+} from "@/db/schema";
 import { getServerSession } from "@/lib/auth-guards";
 import { getUserAccessState } from "@/lib/subscriptions";
 import { getPastIsoDates, getTodayIsoDate } from "@/lib/validators/tracking";
-import { type DailyProgressPoint } from "@/components/dashboard-charts";
+import {
+  evaluateSessionPrs,
+  recordSessionInHistory,
+  type ExercisePrHistory,
+  type HistoricalSet,
+} from "@/lib/pr";
+import {
+  type DailyProgressPoint,
+  type WorkoutDayRecord,
+} from "@/components/dashboard-charts";
 import { HomeDashboard } from "@/components/home-dashboard";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -94,26 +109,26 @@ async function HomeWelcome() {
   if (!session) {
     return (
       <div className="content-handoff space-y-8">
-        <div className="flex flex-col gap-5 rounded-2xl border border-[var(--brand-sand)]/60 bg-card p-6 shadow-xs sm:flex-row sm:items-end sm:justify-between sm:p-8">
+        <div className="flex flex-col gap-5 rounded-2xl border border-[var(--brand-primary-hover)] bg-[var(--brand-primary)] p-6 text-white shadow-xs sm:flex-row sm:items-end sm:justify-between sm:p-8">
           <div className="max-w-xl space-y-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-coral)] px-3 py-1 text-xs font-semibold text-[#111111]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-highlight)] px-3 py-1 text-xs font-semibold text-[#111111]">
               <Sparkles className="h-3.5 w-3.5" />
               Elev8 Fitness
             </span>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
               Track your training and nutrition with clarity
             </h1>
-            <p className="text-muted-foreground">
+            <p className="text-white/90">
               Build unstoppable streaks with real-data progress rings, weekly
               comparisons, and a distraction-free workout and diet log.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href="/login">
-              <Button variant="outline">Log in</Button>
+              <Button variant="slate">Log in</Button>
             </Link>
             <Link href="/signup">
-              <Button variant="coral">Get started</Button>
+              <Button variant="hero">Get started</Button>
             </Link>
           </div>
         </div>
@@ -131,7 +146,7 @@ async function HomeWelcome() {
                         {item.title}
                       </CardTitle>
                       {item.membersOnly && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-slate-soft)] px-2 py-0.5 text-[11px] font-semibold text-[#111111]">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-secondary-light)] px-2 py-0.5 text-[11px] font-semibold text-[#111111]">
                           <Lock className="h-3 w-3" />
                           Member
                         </span>
@@ -154,27 +169,29 @@ async function HomeWelcome() {
   }
 
   const userId = session.user.id;
-  const past30Dates = getPastIsoDates(30);
-  const start30 = past30Dates[0];
+  const past90Dates = getPastIsoDates(90);
+  const start90 = past90Dates[0];
   const endDate = getTodayIsoDate();
-  const thisWeekDates = past30Dates.slice(-7);
-  const lastWeekDates = past30Dates.slice(-14, -7);
+  const thisWeekDates = past90Dates.slice(-7);
+  const lastWeekDates = past90Dates.slice(-14, -7);
   const thisWeekSet = new Set(thisWeekDates);
   const lastWeekSet = new Set(lastWeekDates);
 
-  const [access, foodRows, workoutRows, [profile]] = await Promise.all([
-    getUserAccessState(userId),
+  const access = await getUserAccessState(userId);
+  const [foodRows, workoutRows, [profile], weightRows] = await Promise.all([
     db
       .select({
         loggedDate: foodLog.loggedDate,
         calories: foodLog.calories,
         proteinG: foodLog.proteinG,
+        carbsG: foodLog.carbsG,
+        fatG: foodLog.fatG,
       })
       .from(foodLog)
       .where(
         and(
           eq(foodLog.userId, userId),
-          gte(foodLog.loggedDate, start30),
+          gte(foodLog.loggedDate, start90),
           lte(foodLog.loggedDate, endDate)
         )
       ),
@@ -183,6 +200,7 @@ async function HomeWelcome() {
         sessionId: workoutSession.id,
         loggedDate: workoutSession.loggedDate,
         setId: workoutSet.id,
+        exerciseName: workoutSet.exerciseName,
         reps: workoutSet.reps,
         weightKg: workoutSet.weightKg,
       })
@@ -191,22 +209,40 @@ async function HomeWelcome() {
       .where(
         and(
           eq(workoutSession.userId, userId),
-          gte(workoutSession.loggedDate, start30),
           lte(workoutSession.loggedDate, endDate)
         )
-      ),
+      )
+      .orderBy(asc(workoutSession.loggedDate)),
     db
       .select({
         dailyCalorieTarget: healthProfile.dailyCalorieTarget,
         dailyProteinTargetG: healthProfile.dailyProteinTargetG,
+        dailyCarbsTargetG: healthProfile.dailyCarbsTargetG,
+        dailyFatTargetG: healthProfile.dailyFatTargetG,
       })
       .from(healthProfile)
       .where(eq(healthProfile.userId, userId))
       .limit(1),
+    db
+      .select({
+        loggedDate: bodyWeightLog.loggedDate,
+        weightKg: bodyWeightLog.weightKg,
+      })
+      .from(bodyWeightLog)
+      .where(
+        and(
+          eq(bodyWeightLog.userId, userId),
+          gte(bodyWeightLog.loggedDate, start90),
+          lte(bodyWeightLog.loggedDate, endDate)
+        )
+      ),
   ]);
 
   const calorieByDate = new Map<string, number>();
   const proteinByDate = new Map<string, number>();
+  const carbsByDate = new Map<string, number>();
+  const fatByDate = new Map<string, number>();
+  const weightByDate = new Map<string, number>();
   const loggedDatesSet = new Set<string>();
 
   for (const row of foodRows) {
@@ -219,34 +255,133 @@ async function HomeWelcome() {
       row.loggedDate,
       (proteinByDate.get(row.loggedDate) ?? 0) + Number(row.proteinG)
     );
+    carbsByDate.set(
+      row.loggedDate,
+      (carbsByDate.get(row.loggedDate) ?? 0) + Number(row.carbsG)
+    );
+    fatByDate.set(
+      row.loggedDate,
+      (fatByDate.get(row.loggedDate) ?? 0) + Number(row.fatG)
+    );
+  }
+
+  for (const row of weightRows) {
+    loggedDatesSet.add(row.loggedDate);
+    weightByDate.set(row.loggedDate, Number(row.weightKg));
   }
 
   const volumeByDate = new Map<string, number>();
   const workoutDatesSet = new Set<string>();
+  const setsByDate = new Map<string, HistoricalSet[]>();
+  const priorBaselineSetsByDate = new Map<string, HistoricalSet[]>();
   let todaySets = 0;
 
   for (const row of workoutRows) {
-    loggedDatesSet.add(row.loggedDate);
-    workoutDatesSet.add(row.loggedDate);
+    const inWindow = row.loggedDate >= start90;
+    if (inWindow) {
+      loggedDatesSet.add(row.loggedDate);
+      workoutDatesSet.add(row.loggedDate);
+    }
     if (row.setId && row.reps !== null && row.weightKg !== null) {
-      const vol = row.reps * Number(row.weightKg);
-      volumeByDate.set(
-        row.loggedDate,
-        (volumeByDate.get(row.loggedDate) ?? 0) + vol
-      );
-      if (row.loggedDate === endDate) todaySets += 1;
+      const weightKg = Number(row.weightKg);
+      const setEntry: HistoricalSet = {
+        exerciseName: row.exerciseName ?? "Exercise",
+        reps: row.reps,
+        weightKg,
+      };
+      if (inWindow) {
+        const vol = row.reps * weightKg;
+        volumeByDate.set(
+          row.loggedDate,
+          (volumeByDate.get(row.loggedDate) ?? 0) + vol
+        );
+        const list = setsByDate.get(row.loggedDate) ?? [];
+        list.push(setEntry);
+        setsByDate.set(row.loggedDate, list);
+        if (row.loggedDate === endDate) todaySets += 1;
+      } else {
+        const priorList = priorBaselineSetsByDate.get(row.loggedDate) ?? [];
+        priorList.push(setEntry);
+        priorBaselineSetsByDate.set(row.loggedDate, priorList);
+      }
     }
   }
 
-  const chartData: DailyProgressPoint[] = thisWeekDates.map((iso) => {
+  const chartData: DailyProgressPoint[] = past90Dates.map((iso) => {
     const [y, m, d] = iso.split("-").map(Number);
     return {
       date: iso,
-      label: format(new Date(y, m - 1, d), "EEE"),
+      label: format(new Date(y, m - 1, d), "MMM d"),
       calories: Math.round(calorieByDate.get(iso) ?? 0),
       volumeKg: Math.round(volumeByDate.get(iso) ?? 0),
+      weightKg: weightByDate.has(iso) ? (weightByDate.get(iso) ?? null) : null,
     };
   });
+
+  // Seed all-time PR history with every workout session prior to the 90-day window
+  const prHistory = new Map<string, ExercisePrHistory>();
+  const sortedPriorDates = Array.from(priorBaselineSetsByDate.keys()).sort();
+  for (const priorDate of sortedPriorDates) {
+    const priorDaySets = priorBaselineSetsByDate.get(priorDate);
+    if (priorDaySets && priorDaySets.length > 0) {
+      recordSessionInHistory(prHistory, priorDaySets);
+    }
+  }
+
+  // Build per-day WorkoutDayRecord list chronologically comparing each session against all earlier sessions.
+  const workoutRecords: WorkoutDayRecord[] = [];
+
+  for (const iso of past90Dates) {
+    const daySets = setsByDate.get(iso);
+    if (!daySets || daySets.length === 0) continue;
+
+    let totalVolumeKg = 0;
+    let heaviestWeightKg = 0;
+    let heaviestExercise = daySets[0].exerciseName;
+    const exerciseVolume = new Map<string, { name: string; vol: number }>();
+
+    for (const s of daySets) {
+      const setVol = s.reps * s.weightKg;
+      totalVolumeKg += setVol;
+      if (s.weightKg > heaviestWeightKg) {
+        heaviestWeightKg = s.weightKg;
+        heaviestExercise = s.exerciseName;
+      }
+      const key = s.exerciseName.trim().toLowerCase();
+      const existingVol = exerciseVolume.get(key);
+      exerciseVolume.set(key, {
+        name: s.exerciseName,
+        vol: (existingVol?.vol ?? 0) + setVol,
+      });
+    }
+
+    const sessionPrs = evaluateSessionPrs(daySets, prHistory);
+    const prHighlights = sessionPrs.map((p) => p.label);
+    recordSessionInHistory(prHistory, daySets);
+
+    let topVolumeExercise = daySets[0].exerciseName;
+    let topVolumeKg = 0;
+    for (const entry of exerciseVolume.values()) {
+      if (entry.vol > topVolumeKg) {
+        topVolumeKg = entry.vol;
+        topVolumeExercise = entry.name;
+      }
+    }
+
+    const [y, m, d] = iso.split("-").map(Number);
+    workoutRecords.push({
+      date: iso,
+      label: format(new Date(y, m - 1, d), "MMM d, yyyy"),
+      totalVolumeKg: Math.round(totalVolumeKg),
+      totalSets: daySets.length,
+      heaviestWeightKg,
+      heaviestExercise,
+      topVolumeExercise,
+      topVolumeKg: Math.round(topVolumeKg),
+      prCount: prHighlights.length,
+      prHighlights,
+    });
+  }
 
   const sumCalories = (dates: string[]) =>
     dates.reduce((acc, d) => acc + (calorieByDate.get(d) ?? 0), 0);
@@ -260,8 +395,9 @@ async function HomeWelcome() {
     if (lastWeekSet.has(d)) lastWeekWorkouts += 1;
   }
 
-  const loggingStreakDays = computeLoggingStreak(loggedDatesSet, past30Dates);
-  const hasAnyHistory = foodRows.length > 0 || workoutRows.length > 0;
+  const loggingStreakDays = computeLoggingStreak(loggedDatesSet, past90Dates);
+  const hasAnyHistory =
+    foodRows.length > 0 || workoutRows.length > 0 || weightRows.length > 0;
 
   return (
     <HomeDashboard
@@ -273,6 +409,10 @@ async function HomeWelcome() {
       calorieTarget={profile?.dailyCalorieTarget ?? null}
       todayProtein={Number((proteinByDate.get(endDate) ?? 0).toFixed(1))}
       proteinTarget={profile?.dailyProteinTargetG ?? null}
+      todayCarbs={Number((carbsByDate.get(endDate) ?? 0).toFixed(1))}
+      carbsTarget={profile?.dailyCarbsTargetG ?? null}
+      todayFat={Number((fatByDate.get(endDate) ?? 0).toFixed(1))}
+      fatTarget={profile?.dailyFatTargetG ?? null}
       todaySets={todaySets}
       todayVolumeKg={Math.round(volumeByDate.get(endDate) ?? 0)}
       loggingStreakDays={loggingStreakDays}
@@ -286,6 +426,8 @@ async function HomeWelcome() {
         lastWeekVolumeKg: sumVolume(lastWeekDates),
       }}
       chartData={chartData}
+      workoutRecords={workoutRecords}
+      todayIso={endDate}
       hasAnyHistory={hasAnyHistory}
     />
   );

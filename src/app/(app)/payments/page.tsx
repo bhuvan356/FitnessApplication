@@ -39,10 +39,10 @@ async function MembershipStatusCard() {
   const session = await getServerSession();
   if (!session) {
     return (
-      <Card className="border-[var(--brand-sand)]/70">
+      <Card className="border-[var(--brand-secondary)]/70">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
-            <Lock className="h-4 w-4 text-[var(--brand-earth)]" />
+            <Lock className="h-4 w-4 text-[var(--brand-primary)]" />
             Sign in first to match your payment
           </CardTitle>
           <CardDescription>
@@ -52,7 +52,7 @@ async function MembershipStatusCard() {
         </CardHeader>
         <CardFooter className="flex gap-2">
           <Link href="/signup">
-            <Button variant="coral" size="sm">
+            <Button variant="default" size="sm">
               Create account
             </Button>
           </Link>
@@ -69,15 +69,15 @@ async function MembershipStatusCard() {
   const access = await getUserAccessState(session.user.id);
 
   return (
-    <Card className="border-[var(--brand-sand)]/70">
+    <Card className="border-[var(--brand-secondary)]/70">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-lg">Your membership status</CardTitle>
           <span
             className={
               access.hasMemberAccess
-                ? "inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-primary)] px-3 py-1 text-xs font-semibold text-[#111111]"
-                : "inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-coral)] px-3 py-1 text-xs font-semibold text-[#111111]"
+                ? "inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-primary)] px-3 py-1 text-xs font-semibold text-white"
+                : "inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-secondary-light)] px-3 py-1 text-xs font-semibold text-[#111111]"
             }
           >
             {access.hasMemberAccess ? (
@@ -103,7 +103,7 @@ async function MembershipStatusCard() {
               You have full access to Workout, Diet, and Calendar tracking.
             </p>
             {access.expiresAt && (
-              <p className="text-muted-foreground">
+              <p className="stat-num text-muted-foreground">
                 Current access valid through{" "}
                 <span className="font-semibold text-foreground">
                   {access.expiresAt.toLocaleDateString()}
@@ -140,7 +140,7 @@ export default function PaymentsPage() {
   return (
     <div className="content-handoff space-y-6">
       <div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-coral)] px-3 py-1 text-xs font-semibold text-[#111111]">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-highlight)] px-3 py-1 text-xs font-semibold text-[#111111]">
           <Sparkles className="h-3.5 w-3.5" />
           Member Checkout
         </span>

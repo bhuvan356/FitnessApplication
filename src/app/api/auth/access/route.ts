@@ -17,6 +17,8 @@ export async function GET() {
     !authResult.session.user.twoFactorEnabled;
   const postLoginPath = needsMfaSetup
     ? "/profile?mfaRequired=1"
+    : access.isTrainer
+    ? "/trainer"
     : access.hasMemberAccess
     ? "/workout"
     : "/pricing";
