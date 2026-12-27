@@ -1,13 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Ban,
   CalendarClock,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Dumbbell,
   History,
+  Loader2,
+  Search,
   Shield,
   ShieldOff,
   UserCheck,
@@ -88,16 +92,25 @@ function formatSnapshot(jsonStr: string): string {
   }
 }
 
+const PAGE_SIZE = 50;
+
 export function UsersManager({
   initialUsers,
+  initialTotal,
   initialAuditLogs,
   currentAdminId,
 }: {
   initialUsers: AdminUserRow[];
+  initialTotal?: number;
   initialAuditLogs: AuditLogRow[];
   currentAdminId: string;
 }) {
   const [users, setUsers] = useState<AdminUserRow[]>(initialUsers);
+  const [total, setTotal] = useState<number>(initialTotal ?? initialUsers.length);
+  const [page, setPage] = useState<number>(1);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [loadingList, setLoadingList] = useState<boolean>(false);
+  const isFirstRender = useRef(true);
   const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>(initialAuditLogs);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -108,6 +121,39 @@ export function UsersManager({
   const [savedEditId, setSavedEditId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const fetchUsers = useCallback(async (q: string, targetPage: number) => {
+    setLoadingList(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: String(PAGE_SIZE),
+      });
+      if (q.trim()) params.set("q", q.trim());
+      const res = await fetch(`/api/admin/users?${params.toString()}`);
+      if (!res.ok) return;
+      const json = await res.json();
+      setUsers(json.users ?? []);
+      setTotal(typeof json.total === "number" ? json.total : (json.users ?? []).length);
+      if (Array.isArray(json.auditLogs)) setAuditLogs(json.auditLogs);
+      setNowMs(Date.now());
+    } finally {
+      setLoadingList(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      void fetchUsers(searchQuery, page);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, page, fetchUsers]);
 
   function openDateEditor(u: AdminUserRow) {
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -198,11 +244,27 @@ export function UsersManager({
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Users ({users.length})</CardTitle>
-          <CardDescription>
-            One-click Member grants 30 days starting today (editable). Visitor
-            ends access immediately while keeping training history.
-          </CardDescription>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle>Users ({total})</CardTitle>
+              <CardDescription>
+                One-click Member grants 30 days starting today (editable). Visitor
+                ends access immediately while keeping training history.
+              </CardDescription>
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search name or email..."
+                className="pl-8"
+              />
+            </div>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           {errorMsg && (
@@ -518,6 +580,32 @@ export function UsersManager({
                 )}
               </tbody>
             </table>
+          </div>
+          <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              {loadingList && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Page {page} of {totalPages} · {total} total
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={page <= 1 || loadingList}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Prev
+              </Button>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={page >= totalPages || loadingList}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>

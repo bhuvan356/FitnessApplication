@@ -1,12 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Papa from "papaparse";
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Loader2,
   Plus,
+  Search,
   Upload,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -40,12 +43,21 @@ const EMPTY_FORM = {
   instructions: "",
 };
 
+const PAGE_SIZE = 50;
+
 export function ExercisesManager({
   initialItems,
+  initialTotal,
 }: {
   initialItems: AdminExerciseRow[];
+  initialTotal?: number;
 }) {
   const [items, setItems] = useState<AdminExerciseRow[]>(initialItems);
+  const [total, setTotal] = useState<number>(initialTotal ?? initialItems.length);
+  const [page, setPage] = useState<number>(1);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [loadingList, setLoadingList] = useState<boolean>(false);
+  const isFirstRender = useRef(true);
   const [form, setForm] = useState(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -54,11 +66,39 @@ export function ExercisesManager({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const fetchList = useCallback(async (q: string, targetPage: number) => {
+    setLoadingList(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: String(PAGE_SIZE),
+      });
+      if (q.trim()) params.set("q", q.trim());
+      const res = await fetch(`/api/admin/exercises?${params.toString()}`);
+      if (!res.ok) return;
+      const json = await res.json();
+      setItems(json.items ?? []);
+      setTotal(typeof json.total === "number" ? json.total : (json.items ?? []).length);
+    } finally {
+      setLoadingList(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      void fetchList(searchQuery, page);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, page, fetchList]);
+
   async function refreshList() {
-    const res = await fetch("/api/admin/exercises");
-    if (!res.ok) return;
-    const json = await res.json();
-    setItems(json.items ?? []);
+    await fetchList(searchQuery, page);
   }
 
   async function handleAdd(e: React.FormEvent) {
@@ -79,10 +119,8 @@ export function ExercisesManager({
         return;
       }
 
-      setItems((prev) =>
-        [...prev, json.item].sort((a, b) => a.name.localeCompare(b.name))
-      );
       setForm(EMPTY_FORM);
+      await fetchList(searchQuery, page);
       setStatusMsg(`Added "${json.item.name}".`);
     } finally {
       setSubmitting(false);
@@ -122,6 +160,7 @@ export function ExercisesManager({
         return;
       }
       setItems((prev) => prev.filter((x) => x.id !== item.id));
+      setTotal((t) => Math.max(0, t - 1));
       setStatusMsg(`Deleted "${item.name}".`);
     } finally {
       setBusyId(null);
@@ -287,13 +326,29 @@ export function ExercisesManager({
 
       <Card>
         <CardHeader>
-          <CardTitle>Exercise Library ({items.length})</CardTitle>
-          <CardDescription>
-            Active exercises are searchable by logged-in users (search-only, no
-            browsing).
-          </CardDescription>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle>Exercise Library ({total})</CardTitle>
+              <CardDescription>
+                Active exercises are searchable by logged-in users (search-only, no
+                browsing).
+              </CardDescription>
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search name, muscle, equipment..."
+                className="pl-8"
+              />
+            </div>
+          </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
@@ -355,6 +410,32 @@ export function ExercisesManager({
                 )}
               </tbody>
             </table>
+          </div>
+          <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              {loadingList && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Page {page} of {totalPages} · {total} total
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={page <= 1 || loadingList}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Prev
+              </Button>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={page >= totalPages || loadingList}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>

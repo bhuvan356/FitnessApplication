@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, lt, lte, sql } from "drizzle-orm";
 import { format } from "date-fns";
 import {
   Calendar,
@@ -178,7 +178,7 @@ async function HomeWelcome() {
   const lastWeekSet = new Set(lastWeekDates);
 
   const access = await getUserAccessState(userId);
-  const [foodRows, workoutRows, [profile], weightRows] = await Promise.all([
+  const [foodRows, workoutRows, priorPrRows, [profile], weightRows] = await Promise.all([
     db
       .select({
         loggedDate: foodLog.loggedDate,
@@ -209,10 +209,26 @@ async function HomeWelcome() {
       .where(
         and(
           eq(workoutSession.userId, userId),
+          gte(workoutSession.loggedDate, start90),
           lte(workoutSession.loggedDate, endDate)
         )
       )
       .orderBy(asc(workoutSession.loggedDate)),
+    db
+      .select({
+        exerciseName: workoutSet.exerciseName,
+        weightKg: workoutSet.weightKg,
+        maxReps: sql<number>`max(${workoutSet.reps})`,
+      })
+      .from(workoutSet)
+      .innerJoin(workoutSession, eq(workoutSet.workoutSessionId, workoutSession.id))
+      .where(
+        and(
+          eq(workoutSession.userId, userId),
+          lt(workoutSession.loggedDate, start90)
+        )
+      )
+      .groupBy(workoutSet.exerciseName, workoutSet.weightKg),
     db
       .select({
         dailyCalorieTarget: healthProfile.dailyCalorieTarget,
@@ -273,15 +289,11 @@ async function HomeWelcome() {
   const volumeByDate = new Map<string, number>();
   const workoutDatesSet = new Set<string>();
   const setsByDate = new Map<string, HistoricalSet[]>();
-  const priorBaselineSetsByDate = new Map<string, HistoricalSet[]>();
   let todaySets = 0;
 
   for (const row of workoutRows) {
-    const inWindow = row.loggedDate >= start90;
-    if (inWindow) {
-      loggedDatesSet.add(row.loggedDate);
-      workoutDatesSet.add(row.loggedDate);
-    }
+    loggedDatesSet.add(row.loggedDate);
+    workoutDatesSet.add(row.loggedDate);
     if (row.setId && row.reps !== null && row.weightKg !== null) {
       const weightKg = Number(row.weightKg);
       const setEntry: HistoricalSet = {
@@ -289,21 +301,15 @@ async function HomeWelcome() {
         reps: row.reps,
         weightKg,
       };
-      if (inWindow) {
-        const vol = row.reps * weightKg;
-        volumeByDate.set(
-          row.loggedDate,
-          (volumeByDate.get(row.loggedDate) ?? 0) + vol
-        );
-        const list = setsByDate.get(row.loggedDate) ?? [];
-        list.push(setEntry);
-        setsByDate.set(row.loggedDate, list);
-        if (row.loggedDate === endDate) todaySets += 1;
-      } else {
-        const priorList = priorBaselineSetsByDate.get(row.loggedDate) ?? [];
-        priorList.push(setEntry);
-        priorBaselineSetsByDate.set(row.loggedDate, priorList);
-      }
+      const vol = row.reps * weightKg;
+      volumeByDate.set(
+        row.loggedDate,
+        (volumeByDate.get(row.loggedDate) ?? 0) + vol
+      );
+      const list = setsByDate.get(row.loggedDate) ?? [];
+      list.push(setEntry);
+      setsByDate.set(row.loggedDate, list);
+      if (row.loggedDate === endDate) todaySets += 1;
     }
   }
 
@@ -318,14 +324,19 @@ async function HomeWelcome() {
     };
   });
 
-  // Seed all-time PR history with every workout session prior to the 90-day window
+  // Seed all-time PR history from the compact pre-90-day SQL aggregate
   const prHistory = new Map<string, ExercisePrHistory>();
-  const sortedPriorDates = Array.from(priorBaselineSetsByDate.keys()).sort();
-  for (const priorDate of sortedPriorDates) {
-    const priorDaySets = priorBaselineSetsByDate.get(priorDate);
-    if (priorDaySets && priorDaySets.length > 0) {
-      recordSessionInHistory(prHistory, priorDaySets);
-    }
+  if (priorPrRows.length > 0) {
+    recordSessionInHistory(
+      prHistory,
+      priorPrRows
+        .filter((r) => r.weightKg !== null && r.maxReps !== null)
+        .map((r) => ({
+          exerciseName: r.exerciseName,
+          weightKg: Number(r.weightKg),
+          reps: Number(r.maxReps),
+        }))
+    );
   }
 
   // Build per-day WorkoutDayRecord list chronologically comparing each session against all earlier sessions.

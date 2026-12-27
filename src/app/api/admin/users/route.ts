@@ -1,10 +1,17 @@
-import { NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { NextRequest, NextResponse } from "next/server";
+import { desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { subscription, subscriptionAuditLog, user } from "@/db/schema";
 import { getAdminApiSession } from "@/lib/auth-guards";
 
-export async function GET() {
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 100;
+
+function escapeIlike(q: string): string {
+  return q.replace(/[%_\\]/g, "\\$&");
+}
+
+export async function GET(req: NextRequest) {
   const adminResult = await getAdminApiSession();
   if (!adminResult.session) {
     return NextResponse.json(
@@ -13,7 +20,28 @@ export async function GET() {
     );
   }
 
-  const [rows, auditRows] = await Promise.all([
+  const { searchParams } = new URL(req.url);
+  const q = (searchParams.get("q") ?? "").trim();
+  const pageRaw = Number.parseInt(searchParams.get("page") ?? "1", 10);
+  const limitRaw = Number.parseInt(
+    searchParams.get("limit") ?? String(DEFAULT_LIMIT),
+    10
+  );
+  const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+  const limit =
+    Number.isFinite(limitRaw) && limitRaw > 0
+      ? Math.min(limitRaw, MAX_LIMIT)
+      : DEFAULT_LIMIT;
+  const offset = (page - 1) * limit;
+
+  const whereClause = q
+    ? or(
+        ilike(user.name, `%${escapeIlike(q)}%`),
+        ilike(user.email, `%${escapeIlike(q)}%`)
+      )
+    : undefined;
+
+  const [rows, [{ total }], auditRows] = await Promise.all([
     db
       .select({
         id: user.id,
@@ -34,7 +62,14 @@ export async function GET() {
       })
       .from(user)
       .leftJoin(subscription, eq(subscription.userId, user.id))
-      .orderBy(desc(user.createdAt)),
+      .where(whereClause)
+      .orderBy(desc(user.createdAt))
+      .limit(limit)
+      .offset(offset),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(user)
+      .where(whereClause),
     db
       .select({
         id: subscriptionAuditLog.id,
@@ -53,5 +88,14 @@ export async function GET() {
       .limit(50),
   ]);
 
-  return NextResponse.json({ users: rows, auditLogs: auditRows });
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+
+  return NextResponse.json({
+    users: rows,
+    total,
+    page,
+    limit,
+    totalPages,
+    auditLogs: auditRows,
+  });
 }

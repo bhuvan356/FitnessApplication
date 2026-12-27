@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { asc } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/db";
 import { exercise } from "@/db/schema";
@@ -10,18 +10,22 @@ import { ExercisesManager } from "@/components/admin/exercises-manager";
 async function AdminExercisesContent() {
   await requireAdmin();
 
-  const rows = await db
-    .select({
-      id: exercise.id,
-      name: exercise.name,
-      muscleGroup: exercise.muscleGroup,
-      secondaryMuscles: exercise.secondaryMuscles,
-      equipment: exercise.equipment,
-      instructions: exercise.instructions,
-      isActive: exercise.isActive,
-    })
-    .from(exercise)
-    .orderBy(asc(exercise.name));
+  const [rows, [{ total }]] = await Promise.all([
+    db
+      .select({
+        id: exercise.id,
+        name: exercise.name,
+        muscleGroup: exercise.muscleGroup,
+        secondaryMuscles: exercise.secondaryMuscles,
+        equipment: exercise.equipment,
+        instructions: exercise.instructions,
+        isActive: exercise.isActive,
+      })
+      .from(exercise)
+      .orderBy(asc(exercise.name))
+      .limit(50),
+    db.select({ total: sql<number>`count(*)::int` }).from(exercise),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -36,7 +40,7 @@ async function AdminExercisesContent() {
         <h1 className="text-3xl font-bold tracking-tight">Exercise Library</h1>
       </div>
 
-      <ExercisesManager initialItems={rows} />
+      <ExercisesManager initialItems={rows} initialTotal={total} />
     </div>
   );
 }

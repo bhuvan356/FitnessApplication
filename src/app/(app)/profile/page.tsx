@@ -10,6 +10,7 @@ import {
 import { HealthProfileForm } from "@/components/health-profile-form";
 import { AccountSecurityCard } from "@/components/account-security-card";
 import { ClientTrainerCard } from "@/components/client-trainer-card";
+import { PrivacyDataCard } from "@/components/privacy-data-card";
 
 async function ProfileContent({
   searchParams,
@@ -21,7 +22,7 @@ async function ProfileContent({
     searchParams,
   ]);
 
-  const [[profile], trainerLinks] = await Promise.all([
+  const [[profile], trainerLinks, [consentRow]] = await Promise.all([
     db
       .select({
         age: healthProfile.age,
@@ -61,6 +62,14 @@ async function ProfileContent({
         )
       )
       .orderBy(desc(trainerClient.acceptedAt), desc(trainerClient.invitedAt)),
+    db
+      .select({
+        privacyConsentAcceptedAt: user.privacyConsentAcceptedAt,
+        privacyConsentVersion: user.privacyConsentVersion,
+      })
+      .from(user)
+      .where(eq(user.id, session.user.id))
+      .limit(1),
   ]);
 
   const isPrivilegedRole =
@@ -99,6 +108,13 @@ async function ProfileContent({
       />
 
       <HealthProfileForm initialProfile={profile ?? null} />
+
+      <PrivacyDataCard
+        consentAcceptedAt={
+          consentRow?.privacyConsentAcceptedAt?.toISOString() ?? null
+        }
+        consentVersion={consentRow?.privacyConsentVersion ?? null}
+      />
     </div>
   );
 }

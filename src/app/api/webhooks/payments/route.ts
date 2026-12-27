@@ -73,9 +73,18 @@ function verifyStripeSignature(
   return timingSafeHexEqual(v1, expected);
 }
 
+function hashWebhookBody(rawBody: string): string {
+  return crypto
+    .createHash("sha256")
+    .update(rawBody, "utf8")
+    .digest("hex")
+    .slice(0, 32);
+}
+
 function normalizeRazorpayEvent(
   payload: Record<string, unknown>,
-  headerEventId: string | null
+  headerEventId: string | null,
+  rawBody: string
 ): NormalizedWebhookEvent {
   const eventType = String(payload.event ?? "unknown");
   const inner = (payload.payload as Record<string, unknown> | undefined) ?? {};
@@ -105,7 +114,7 @@ function normalizeRazorpayEvent(
 
   const eventId =
     headerEventId ||
-    `${eventType}:${providerPaymentId ?? providerSubscriptionId ?? String(payload.created_at ?? Date.now())}`;
+    `${eventType}:${providerPaymentId ?? providerSubscriptionId ?? (payload.created_at != null ? String(payload.created_at) : hashWebhookBody(rawBody))}`;
 
   let kind: NormalizedWebhookEvent["kind"] = "ignore";
   if (
@@ -158,10 +167,14 @@ function normalizeRazorpayEvent(
 }
 
 function normalizeStripeEvent(
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  rawBody: string
 ): NormalizedWebhookEvent {
   const eventType = String(payload.type ?? "unknown");
-  const eventId = String(payload.id ?? `stripe:${Date.now()}`);
+  const eventId =
+    typeof payload.id === "string" && payload.id.trim().length > 0
+      ? payload.id
+      : `stripe:${hashWebhookBody(rawBody)}`;
   const dataObj = (
     (payload.data as Record<string, unknown> | undefined)?.object ?? {}
   ) as Record<string, unknown>;
@@ -276,8 +289,12 @@ export async function POST(req: NextRequest) {
 
   const event =
     provider === "razorpay"
-      ? normalizeRazorpayEvent(parsedBody, req.headers.get("x-razorpay-event-id"))
-      : normalizeStripeEvent(parsedBody);
+      ? normalizeRazorpayEvent(
+          parsedBody,
+          req.headers.get("x-razorpay-event-id"),
+          rawBody
+        )
+      : normalizeStripeEvent(parsedBody, rawBody);
 
   // Idempotency check: ignore already-processed events
   const [existingEvent] = await db

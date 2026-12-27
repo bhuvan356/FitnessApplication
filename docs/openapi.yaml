@@ -732,12 +732,29 @@ paths:
   /api/admin/users:
     get:
       tags: [Admin - Users]
-      summary: List all users with subscription details and latest 50 audit logs (Admin only)
+      summary: Search and paginate users with subscription details and latest 50 audit logs (Admin only)
       security:
         - sessionCookie: []
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+          description: Optional name or email search filter
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
       responses:
         "200":
-          description: Users and subscription_audit_log entries
+          description: Paginated users, total/totalPages metadata, and subscription_audit_log entries
         "401":
           description: Unauthorized
         "403":
@@ -776,12 +793,29 @@ paths:
   /api/admin/foods:
     get:
       tags: [Admin - Foods]
-      summary: List all food library items (Admin only)
+      summary: Search and paginate food library items (Admin only)
       security:
         - sessionCookie: []
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+          description: Optional name or brand search filter
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
       responses:
         "200":
-          description: Food items list
+          description: Paginated food items and total/totalPages metadata
         "403":
           description: Forbidden
     post:
@@ -880,12 +914,29 @@ paths:
   /api/admin/exercises:
     get:
       tags: [Admin - Exercises]
-      summary: List all exercise library items (Admin only)
+      summary: Search and paginate exercise library items (Admin only)
       security:
         - sessionCookie: []
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+          description: Optional name or muscle-group search filter
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
       responses:
         "200":
-          description: Exercises list
+          description: Paginated exercises and total/totalPages metadata
         "403":
           description: Forbidden
     post:
@@ -980,3 +1031,42 @@ paths:
           description: Invalid row count
         "403":
           description: Forbidden
+
+  /api/account/export:
+    get:
+      tags: [Account & Privacy]
+      summary: Export authenticated user's personal and fitness data as JSON (DPDPA)
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Downloadable JSON archive of the user's own profile, health profile, workouts, food logs, bodyweight logs, assigned plans, trainer links, messages, and subscription status (excludes secrets, passwords, 2FA secrets, and encrypted billing tokens).
+        "401":
+          description: Unauthorized
+        "429":
+          description: Rate limit exceeded (max 5 exports per 15 minutes)
+
+  /api/account:
+    delete:
+      tags: [Account & Privacy]
+      summary: Permanently delete authenticated user's account and cascade-erase all personal data (DPDPA)
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmation]
+              properties:
+                confirmation:
+                  type: string
+                  enum: ["DELETE"]
+      responses:
+        "200":
+          description: Account deleted and session cookies cleared
+        "400":
+          description: Missing or invalid confirmation string
+        "401":
+          description: Unauthorized

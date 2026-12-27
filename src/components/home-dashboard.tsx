@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   ArrowDownRight,
@@ -13,12 +14,12 @@ import {
   Trophy,
   Utensils,
 } from "lucide-react";
-import {
-  DashboardCharts,
-  type DailyProgressPoint,
-  type WorkoutDayRecord,
+import type {
+  DailyProgressPoint,
+  WorkoutDayRecord,
 } from "@/components/dashboard-charts";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
   CardContent,
@@ -26,6 +27,20 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+
+const DashboardCharts = dynamic(
+  () =>
+    import("@/components/dashboard-charts").then((m) => m.DashboardCharts),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-80 w-full rounded-xl" />
+        <Skeleton className="h-80 w-full rounded-xl" />
+      </div>
+    ),
+  }
+);
 
 export interface WeeklyComparison {
   thisWeekCalories: number;

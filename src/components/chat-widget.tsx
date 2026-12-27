@@ -114,35 +114,55 @@ export function ChatWidget() {
     []
   );
 
-  // Initial load + periodic polling for unread badge
+  // Initial load + visibility-aware periodic polling for unread badge
   useEffect(() => {
     let active = true;
+    const isVisible = () =>
+      typeof document === "undefined" || document.visibilityState === "visible";
+
     const load = () => {
-      if (active) void fetchThreads();
+      if (active && isVisible()) void fetchThreads();
     };
-    const timer = setTimeout(load, 200);
-    const interval = setInterval(load, open ? 10_000 : 30_000);
+    const timer = setTimeout(load, 250);
+    const interval = setInterval(load, open ? 10_000 : 45_000);
+
+    const handleVisibility = () => {
+      if (active && isVisible()) void fetchThreads();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
     return () => {
       active = false;
       clearTimeout(timer);
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [fetchThreads, open]);
 
-  // Poll active conversation when drawer is open
+  // Poll active conversation only when drawer is open and tab is visible
   useEffect(() => {
     if (!open || !selectedThread) return;
     let active = true;
+    const isVisible = () =>
+      typeof document === "undefined" || document.visibilityState === "visible";
+
     const loadInitial = setTimeout(() => {
-      if (active) void fetchMessages(selectedThread, true);
+      if (active && isVisible()) void fetchMessages(selectedThread, true);
     }, 0);
     const interval = setInterval(() => {
-      if (active) void fetchMessages(selectedThread, false);
+      if (active && isVisible()) void fetchMessages(selectedThread, false);
     }, 6_000);
+
+    const handleVisibility = () => {
+      if (active && isVisible()) void fetchMessages(selectedThread, false);
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
     return () => {
       active = false;
       clearTimeout(loadInitial);
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [open, selectedThread, fetchMessages]);
 

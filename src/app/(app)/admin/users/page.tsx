@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/db";
 import { subscription, subscriptionAuditLog, user } from "@/db/schema";
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 async function AdminUsersContent() {
   const session = await requireAdmin();
 
-  const [rows, auditRows] = await Promise.all([
+  const [rows, [{ total }], auditRows] = await Promise.all([
     db
       .select({
         id: user.id,
@@ -32,7 +32,9 @@ async function AdminUsersContent() {
       })
       .from(user)
       .leftJoin(subscription, eq(subscription.userId, user.id))
-      .orderBy(desc(user.createdAt)),
+      .orderBy(desc(user.createdAt))
+      .limit(50),
+    db.select({ total: sql<number>`count(*)::int` }).from(user),
     db
       .select({
         id: subscriptionAuditLog.id,
@@ -85,6 +87,7 @@ async function AdminUsersContent() {
 
       <UsersManager
         initialUsers={serializedUsers}
+        initialTotal={total}
         initialAuditLogs={serializedAudits}
         currentAdminId={session.user.id}
       />

@@ -38,6 +38,9 @@ export const user = pgTable("user", {
   banExpires: timestamp("ban_expires"),
   // Two-Factor plugin field
   twoFactorEnabled: boolean("two_factor_enabled").default(false),
+  // DPDPA explicit privacy & terms consent audit fields
+  privacyConsentAcceptedAt: timestamp("privacy_consent_accepted_at"),
+  privacyConsentVersion: text("privacy_consent_version"),
 }).enableRLS();
 
 export const session = pgTable(
@@ -304,6 +307,10 @@ export const workoutSet = pgTable(
       table.setNumber
     ),
     index("workout_set_user_exercise_idx").on(table.userId, table.exerciseId),
+    index("workout_set_user_exercise_name_idx").on(
+      table.userId,
+      table.exerciseName
+    ),
   ]
 ).enableRLS();
 

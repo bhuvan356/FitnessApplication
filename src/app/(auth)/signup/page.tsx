@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertCircle, CheckCircle2, Loader2, MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { PRIVACY_CONSENT_VERSION } from "@/lib/privacy";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,6 +29,10 @@ const signupSchema = z
       .string()
       .min(8, "Password must be at least 8 characters long."),
     confirmPassword: z.string().min(1, "Please confirm your password."),
+    acceptPrivacy: z.boolean().refine((val) => val === true, {
+      message:
+        "You must accept the Privacy Policy and Terms of Service to create an account.",
+    }),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match.",
@@ -53,6 +58,7 @@ export default function SignupPage() {
       email: "",
       password: "",
       confirmPassword: "",
+      acceptPrivacy: false,
     },
   });
 
@@ -63,6 +69,8 @@ export default function SignupPage() {
       email: values.email,
       password: values.password,
       callbackURL: "/pricing",
+      privacyConsentVersion: PRIVACY_CONSENT_VERSION,
+      privacyConsentAcceptedAt: new Date(),
     });
 
     if (error) {
@@ -211,6 +219,45 @@ export default function SignupPage() {
             {errors.confirmPassword && (
               <p className="text-xs text-destructive">
                 {errors.confirmPassword.message}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5 pt-1">
+            <label
+              htmlFor="acceptPrivacy"
+              className="flex items-start gap-2.5 text-xs leading-relaxed text-muted-foreground"
+            >
+              <input
+                id="acceptPrivacy"
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
+                {...register("acceptPrivacy")}
+              />
+              <span>
+                I have read and agree to the{" "}
+                <Link
+                  href="/privacy"
+                  target="_blank"
+                  className="font-medium text-foreground underline underline-offset-4"
+                >
+                  Privacy Policy
+                </Link>{" "}
+                and{" "}
+                <Link
+                  href="/terms"
+                  target="_blank"
+                  className="font-medium text-foreground underline underline-offset-4"
+                >
+                  Terms of Service
+                </Link>
+                , and I consent to Elev8 Fitness processing my personal and
+                fitness data as described.
+              </span>
+            </label>
+            {errors.acceptPrivacy && (
+              <p className="text-xs text-destructive">
+                {errors.acceptPrivacy.message}
               </p>
             )}
           </div>

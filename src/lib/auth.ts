@@ -16,6 +16,45 @@ export const auth = betterAuth({
     provider: "pg",
     schema,
   }),
+  user: {
+    additionalFields: {
+      privacyConsentAcceptedAt: {
+        type: "date",
+        required: false,
+        input: true,
+      },
+      privacyConsentVersion: {
+        type: "string",
+        required: false,
+        input: true,
+      },
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (createdUser) => {
+          const version =
+            typeof (createdUser as Record<string, unknown>).privacyConsentVersion ===
+            "string"
+              ? String(
+                  (createdUser as Record<string, unknown>).privacyConsentVersion
+                ).trim()
+              : "";
+          if (version) {
+            return {
+              data: {
+                ...createdUser,
+                privacyConsentVersion: version,
+                privacyConsentAcceptedAt: new Date(),
+              },
+            };
+          }
+          return { data: createdUser };
+        },
+      },
+    },
+  },
   session: {
     cookieCache: {
       enabled: true,

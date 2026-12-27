@@ -50,6 +50,13 @@
       "when": 1798287189930,
       "tag": "0006_gray_preak",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798375162646,
+      "tag": "0007_brief_chronomancer",
+      "breakpoints": true
     }
   ]
 }
